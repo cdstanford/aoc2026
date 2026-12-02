@@ -78,17 +78,15 @@ pub fn main() {
 
     let mut counts = vec![0; INT_MAX];
     for i in input {
-        debug_assert!(i < INT_MAX);
+        assert!(i < INT_MAX);
         counts[i] += 1;
     }
-
-    /*
-        Part 1
-    */
 
     let answer1 = solve_part1(counts.iter().copied().enumerate());
     println!("Part 1 answer: {}", answer1);
 
-    let answer2 = solve_part2(counts.iter().copied().enumerate().filter(|&(_i, n)| n > 0));
+    let answer2 = solve_part2(
+        counts.iter().copied().enumerate().filter(|&(_i, n)| n > 0),
+    );
     println!("Part 2 answer: {}", answer2);
 }
