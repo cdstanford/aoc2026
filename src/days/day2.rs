@@ -27,6 +27,10 @@ impl TryFrom<char> for Color {
     }
 }
 
+const RED: Color = Color(0);
+
+const N_COLORS: usize = 6;
+
 impl Color {
     fn dist_to(self, other: Color) -> usize {
         let result: u8 = (other.0 + 5 - self.0) % 6 + 1;
@@ -34,9 +38,9 @@ impl Color {
     }
 }
 
-const RED: Color = Color(0);
+pub fn solve_part1() -> usize {
+    let input = util::get_input_chars_parsed::<Color>("input/day2.txt");
 
-pub fn solve_part1(input: impl Iterator<Item = Color>) -> usize {
     // using Iterator::map_windows
     // https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.map_windows
 
@@ -44,8 +48,28 @@ pub fn solve_part1(input: impl Iterator<Item = Color>) -> usize {
     input.map_windows(|[x, y]| x.dist_to(*y)).sum()
 }
 
-pub fn main() {
+pub fn solve_part2() -> usize {
     let input = util::get_input_chars_parsed::<Color>("input/day2.txt");
 
-    println!("Part 1 answer: {:?}", solve_part1(input))
+    let mut totals = [0; N_COLORS];
+    let mut total = 0;
+    for color in input {
+        totals[color.0 as usize] += 1;
+        total += 1;
+    }
+
+    // total distance
+    // we always move 6 for each color, minus 1 each time we "shift" to the left.
+    // we shift at most to the leftmost nonzero total count.
+    // (could also just subtract 5, on the puzzle input, it would be equivalent).
+    let mut idx = 1;
+    while idx < N_COLORS && totals[idx] == 0 {
+        idx += 1;
+    }
+    total * N_COLORS - (N_COLORS - idx)
+}
+
+pub fn main() {
+    println!("Part 1 answer: {:?}", solve_part1());
+    println!("Part 2 answer: {:?}", solve_part2());
 }
