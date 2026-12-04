@@ -3,10 +3,13 @@
 //! https://adventofcode.com/2026
 //!
 
+#![feature(iter_map_windows)]
+#![feature(string_into_chars)]
+
 pub mod days;
 pub mod util;
 
-const DAYS: &[(usize, fn())] = &[(1, days::day1::main)];
+const DAYS: &[(usize, fn())] = &[(1, days::day1::main), (2, days::day2::main)];
 
 fn main() {
     println!("===== Advent of Code ======");

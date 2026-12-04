@@ -3,7 +3,7 @@
 //! Day 1
 //!
 
-use super::super::util;
+use crate::util;
 
 use std::cmp::Ordering;
 
