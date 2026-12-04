@@ -9,7 +9,8 @@
 pub mod days;
 pub mod util;
 
-const DAYS: &[(usize, fn())] = &[(1, days::day1::main), (2, days::day2::main)];
+const DAYS: &[(usize, fn())] =
+    &[(1, days::day1::main), (2, days::day2::main), (3, days::day3::main)];
 
 fn main() {
     println!("===== Advent of Code ======");

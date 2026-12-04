@@ -9,17 +9,19 @@ use std::{
     str::FromStr,
 };
 
-pub fn get_input<T>(input_path: &str) -> impl Iterator<Item = T>
+pub fn get_input_lines(input_path: &str) -> impl Iterator<Item = String> {
+    let file = File::open(input_path).unwrap();
+    let reader = BufReader::new(file);
+    reader.lines().map(|line| line.unwrap())
+}
+
+pub fn get_input_lines_parsed<T>(input_path: &str) -> impl Iterator<Item = T>
 where
     T: FromStr,
     <T as FromStr>::Err: Debug,
 {
-    let file = File::open(input_path).unwrap();
-    let reader = BufReader::new(file);
-    reader.lines().map(|line| {
-        line.unwrap()
-            .parse()
-            .unwrap_or_else(|e| panic!("failed to parse: {:?}", e))
+    get_input_lines(input_path).map(|line| {
+        line.parse().unwrap_or_else(|e| panic!("failed to parse: {:?}", e))
     })
 }
 

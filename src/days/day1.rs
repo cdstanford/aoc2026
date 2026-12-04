@@ -74,7 +74,7 @@ pub fn solve_part2(items: impl Iterator<Item = (usize, usize)>) -> usize {
 }
 
 pub fn main() {
-    let input = util::get_input::<usize>("input/day1.txt");
+    let input = util::get_input_lines_parsed::<usize>("input/day1.txt");
 
     let mut counts = vec![0; INT_MAX];
     for i in input {
