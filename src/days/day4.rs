@@ -26,27 +26,19 @@ impl TryFrom<char> for MaybeColor {
     }
 }
 
-pub fn is_compatible(colors: impl Iterator<Item = MaybeColor>) -> bool {
-    let mut current = MaybeColor::Any;
-    for c in colors {
-        if let MaybeColor::Color(x) = c {
-            if let MaybeColor::Color(y) = current
+fn is_repeating_with(v: &[MaybeColor], w: usize) -> bool {
+    // w = window/cycle size
+    debug_assert!(w > 0);
+    let mut current = vec![MaybeColor::Any; w];
+    for (j, c) in v.iter().copied().enumerate() {
+        if let MaybeColor::Color(y) = c {
+            let curr = &mut current[j % w];
+            if let MaybeColor::Color(x) = *curr
                 && x != y
             {
                 return false;
             }
-            current = c;
-        }
-    }
-    true
-}
-
-fn is_repeating_with(v: &[MaybeColor], j: usize) -> bool {
-    debug_assert!(j > 0);
-    for i in 0..j {
-        let colors = v.iter().copied().skip(i).step_by(j);
-        if !is_compatible(colors) {
-            return false;
+            *curr = c;
         }
     }
     true
@@ -55,7 +47,6 @@ fn is_repeating_with(v: &[MaybeColor], j: usize) -> bool {
 pub fn minimum_repeating(v: &[MaybeColor]) -> usize {
     debug_assert!(!v.is_empty());
 
-    // <--- Wrong solution --->
     // O(n^2) algorithm
     // There is probably something faster, but input lines are small
     let n = v.len();
