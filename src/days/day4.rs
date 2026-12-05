@@ -65,6 +65,28 @@ pub fn minimum_repeating(v: &[MaybeColor]) -> usize {
     unreachable!()
 }
 
+#[cfg(test)]
+fn parse_str(s: &str) -> Vec<MaybeColor> {
+    s.chars().map(|c| c.try_into().expect("parse failed")).collect()
+}
+
+#[test]
+fn test_minimum_repeating() {
+    let v1 = parse_str("rgbrgbrgbr");
+    let v2 = parse_str("?rv");
+    let v3 = parse_str("o??v???y");
+    let v4 = parse_str("??bg?v??");
+    let v5 = parse_str("??b?????");
+    let v6 = parse_str("???");
+
+    assert_eq!(minimum_repeating(&v1), 3);
+    assert_eq!(minimum_repeating(&v2), 2);
+    assert_eq!(minimum_repeating(&v3), 5);
+    assert_eq!(minimum_repeating(&v4), 4);
+    assert_eq!(minimum_repeating(&v5), 1);
+    assert_eq!(minimum_repeating(&v6), 1);
+}
+
 pub fn solve_part1(input: impl Iterator<Item = Vec<MaybeColor>>) -> usize {
     input.map(|v| minimum_repeating(&v)).sum()
 }
