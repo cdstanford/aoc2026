@@ -80,19 +80,23 @@ fn test_minimum_repeating() {
     assert_eq!(minimum_repeating(&v6), 1);
 }
 
-pub fn solve_part1(input: impl Iterator<Item = Vec<MaybeColor>>) -> usize {
+pub fn solve_part1() -> usize {
+    let input =
+        util::get_input_lines_chars_parsed::<MaybeColor>("input/day4.txt");
+
     input.map(|v| minimum_repeating(&v)).sum()
 }
 
-// pub fn solve_part2() -> usize {
-// }
+pub fn solve_part2() -> usize {
+    let input: Vec<MaybeColor> =
+        util::get_input_chars_parsed("input/day4.txt").collect();
+
+    minimum_repeating(&input)
+}
 
 use crate::util;
 
 pub fn main() {
-    let input =
-        util::get_input_lines_chars_parsed::<MaybeColor>("input/day4.txt");
-
-    println!("Part 1 answer: {}", solve_part1(input));
-    // println!("Part 2 answer: {}", solve_part2(&grid));
+    println!("Part 1 answer: {}", solve_part1());
+    println!("Part 2 answer: {}", solve_part2());
 }
