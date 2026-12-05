@@ -26,24 +26,26 @@ impl TryFrom<char> for MaybeColor {
     }
 }
 
-impl MaybeColor {
-    // "is compatible with"
-    pub fn ok(self, other: Self) -> bool {
-        if let Self::Color(x) = self
-            && let Self::Color(y) = other
-        {
-            x == y
-        } else {
-            true
+pub fn is_compatible(colors: impl Iterator<Item = MaybeColor>) -> bool {
+    let mut current = MaybeColor::Any;
+    for c in colors {
+        if let MaybeColor::Color(x) = c {
+            if let MaybeColor::Color(y) = current
+                && x != y
+            {
+                return false;
+            }
+            current = c;
         }
     }
+    true
 }
 
 fn is_repeating_with(v: &[MaybeColor], j: usize) -> bool {
     debug_assert!(j > 0);
-    let n = v.len();
-    for i in 0..(n - j) {
-        if !v[i].ok(v[j + i]) {
+    for i in 0..j {
+        let colors = v.iter().copied().skip(i).step_by(j);
+        if !is_compatible(colors) {
             return false;
         }
     }
