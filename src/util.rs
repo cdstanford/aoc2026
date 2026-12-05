@@ -25,6 +25,27 @@ where
     })
 }
 
+pub fn get_input_lines_chars(input: &str) -> impl Iterator<Item = Vec<char>> {
+    get_input_lines(input).map(|s| s.chars().collect())
+}
+
+pub fn get_input_lines_chars_parsed<T>(
+    input: &str,
+) -> impl Iterator<Item = Vec<T>>
+where
+    T: TryFrom<char>,
+    <T as TryFrom<char>>::Error: Debug,
+{
+    get_input_lines(input).map(|s| {
+        s.chars()
+            .map(|ch| {
+                ch.try_into()
+                    .unwrap_or_else(|e| panic!("failed to parse: {:?}", e))
+            })
+            .collect()
+    })
+}
+
 pub fn get_input_chars(input_path: &str) -> impl Iterator<Item = char> {
     let file = File::open(input_path).unwrap();
 
