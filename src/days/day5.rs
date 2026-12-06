@@ -68,17 +68,15 @@ impl FromStr for Command {
 }
 
 impl Command {
-    pub fn exec(&self, n: &mut usize) {
+    pub fn exec(&self, n: usize) -> usize {
         match self {
-            Self::Append(d) => {
-                *n *= 10;
-                *n += d.0;
-            }
-            Self::Multiply(d) => {
-                *n *= d.0;
-            }
-            Self::Divide(d) => {
-                *n /= d.0;
+            Self::Append(d) => n * 10 + d.0,
+            Self::Multiply(d) => n * d.0,
+            Self::Divide(d) => n / d.0,
+            Self::Bksp => n / 10,
+            Self::Octal => {
+                let s = format!("{n:o}");
+                s.parse().unwrap()
             }
             Self::Sub(d1, d2) => {
                 let ch1: char = (*d1).into();
@@ -88,14 +86,7 @@ impl Command {
                 };
                 let s: String = n.to_string().chars().map(map_fn).collect();
                 // println!("DEBUG: {} {} {} {}", n, s, map_fn('0'), map_fn('2'));
-                *n = s.parse().unwrap();
-            }
-            Self::Octal => {
-                let s = format!("{n:o}");
-                *n = s.parse().unwrap();
-            }
-            Self::Bksp => {
-                *n /= 10;
+                s.parse().unwrap()
             }
         }
     }
@@ -105,7 +96,7 @@ pub fn run_cmds(cmds: &[&Command]) -> usize {
     let mut n = 0;
     for cmd in cmds {
         // println!("VAL: {n}");
-        cmd.exec(&mut n);
+        n = cmd.exec(n);
     }
     n
 }
@@ -125,8 +116,23 @@ pub fn solve_part1(cmds: &[Command]) -> usize {
     s.iter().sum()
 }
 
-// pub fn solve_part2() -> usize {
-// }
+const MAX_DISPLAY: usize = 10_000;
+
+pub fn solve_part2(cmds: &[Command]) -> usize {
+    // DFS
+    let mut visited = vec![false; MAX_DISPLAY];
+    let mut to_visit = vec![0];
+    while let Some(n) = to_visit.pop() {
+        if n >= MAX_DISPLAY || visited[n] {
+            continue;
+        }
+        visited[n] = true;
+        for cmd in cmds {
+            to_visit.push(cmd.exec(n));
+        }
+    }
+    visited.iter().enumerate().map(|(n, &b)| if b { n } else { 0 }).sum()
+}
 
 use crate::util;
 
@@ -142,5 +148,5 @@ pub fn main() {
     // println!("Commands: {:?}", cmds);
 
     println!("Part 1 answer: {}", solve_part1(&cmds));
-    // println!("Part 2 answer: {}", solve_part2());
+    println!("Part 2 answer: {}", solve_part2(&cmds));
 }
