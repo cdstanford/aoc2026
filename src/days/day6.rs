@@ -4,7 +4,10 @@
 
 use crate::util;
 
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    iter,
+};
 
 type LightId = u16;
 
@@ -53,18 +56,14 @@ impl Graph {
     //     self.get_expect(u).len() == 3
     // }
 
-    pub fn find_distances(&self) -> (HashMap<LightId, usize>, usize) {
-        let edge_pieces = self
-            .edges
-            .iter()
-            .filter(|(_key, val)| val.len() <= 3)
-            .map(|(key, _val)| (key, 0));
-        // node, distance
-        // BFS
-        let mut to_visit = edge_pieces.collect::<VecDeque<_>>();
+    fn find_distances_core(
+        &self,
+        sources: impl Iterator<Item = LightId>,
+    ) -> (HashMap<LightId, usize>, usize) {
+        let mut to_visit = sources.map(|k| (k, 0)).collect::<VecDeque<_>>();
         let mut distances = HashMap::<LightId, usize>::new();
         let mut max_distance = 0;
-        while let Some((&src, dist)) = to_visit.pop_front() {
+        while let Some((src, dist)) = to_visit.pop_front() {
             if distances.contains_key(&src) {
                 // visited
                 continue;
@@ -72,10 +71,20 @@ impl Graph {
             max_distance = std::cmp::max(dist, max_distance);
             distances.insert(src, dist);
             for dest in self.get_expect(src) {
-                to_visit.push_back((dest, dist + 1))
+                to_visit.push_back((*dest, dist + 1))
             }
         }
         (distances, max_distance)
+    }
+
+    pub fn find_distances(&self) -> (HashMap<LightId, usize>, usize) {
+        let edge_pieces = self
+            .edges
+            .iter()
+            .filter(|(_key, val)| val.len() <= 3)
+            .map(|(key, _val)| *key);
+
+        self.find_distances_core(edge_pieces)
     }
 
     pub fn max_distance_vertices(&self) -> Vec<LightId> {
@@ -85,6 +94,13 @@ impl Graph {
             .filter(|(_src, dist)| **dist == max_distance)
             .map(|(src, _dist)| *src)
             .collect()
+    }
+
+    pub fn dist(&self, u: LightId, v: LightId) -> usize {
+        // This is a bit wasteful (we compute all distances, then throw away)
+        let start = iter::once(u);
+        let (dist_map, _) = self.find_distances_core(start);
+        dist_map.get(&v).copied().expect("not found")
     }
 }
 
@@ -98,13 +114,60 @@ pub fn solve_part1(input: &[(LightId, LightId)]) -> LightId {
     v[0]
 }
 
-pub fn solve_part2(_input: &[(LightId, LightId)]) -> usize {
+fn manhattan_dist((x1, y1): (isize, isize), (x2, y2): (isize, isize)) -> usize {
+    x1.abs_diff(x2) + y1.abs_diff(y2)
+}
+
+pub fn solve_part2(input: &[(LightId, LightId)]) -> (isize, isize) {
+    // Manhattan distance triangulation solution :-)
+    // This is not always guaranteed to work.
+
+    // Graph
+    let mut graph = Graph::new();
+    for (u, v) in input {
+        graph.add(*u, *v);
+    }
+
+    // Problem parameters
+    let (light1, x1, y1) = (1, 47, 3);
+    let (light2, x2, y2) = (2, 29, 59);
+    let (light3, x3, y3) = (3, 56, 35);
+    let target: LightId = 2026;
+
+    let dist1 = graph.dist(light1, target);
+    let dist2 = graph.dist(light2, target);
+    let dist3 = graph.dist(light3, target);
+
+    // locate point
+    let mut results = Vec::new();
+    for dx in 0..=(dist1 as isize) {
+        let dy = (dist1 as isize) - dx;
+        for (dx, dy) in [(dx, dy), (-dx, dy), (dx, -dy), (-dx, -dy)] {
+            let x = x1 + dx;
+            let y = y1 + dy;
+            debug_assert_eq!(manhattan_dist((x, y), (x1, y1)), dist1);
+            if manhattan_dist((x, y), (x2, y2)) == dist2
+                && manhattan_dist((x, y), (x3, y3)) == dist3
+            {
+                results.push((x, y));
+            }
+        }
+    }
+
+    println!("results: {:?}", results);
+
+    // debug_assert_eq!(results.len(), 1);
+    // todo!();
+
+    // results[0]
     todo!()
 }
 
 pub fn main() {
     let input = parse_input();
 
-    println!("Part 1 answer: {}", solve_part1(&input));
-    // println!("Part 2 answer: {}", solve_part2());
+    let mid = solve_part1(&input);
+    println!("Part 1 answer: {mid}");
+    let (x, y) = solve_part2(&input);
+    println!("Part 2 answer: {x}, {y}");
 }
