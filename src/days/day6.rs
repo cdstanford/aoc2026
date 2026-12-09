@@ -5,7 +5,7 @@
 use crate::util;
 
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     iter,
 };
 
@@ -74,6 +74,7 @@ impl Graph {
                 to_visit.push_back((*dest, dist + 1))
             }
         }
+        // println!("{:?}, {:?}", distances, max_distance);
         (distances, max_distance)
     }
 
@@ -118,9 +119,12 @@ fn manhattan_dist((x1, y1): (isize, isize), (x2, y2): (isize, isize)) -> usize {
     x1.abs_diff(x2) + y1.abs_diff(y2)
 }
 
-pub fn solve_part2(input: &[(LightId, LightId)]) -> (isize, isize) {
+pub fn solve_part2(
+    input: &[(LightId, LightId)],
+) -> impl Iterator<Item = (isize, isize)> {
     // Manhattan distance triangulation solution :-)
-    // This is not always guaranteed to work.
+    // This is not guaranteed to work.
+    // It gives a set of results, we then try all of them.
 
     // Graph
     let mut graph = Graph::new();
@@ -128,8 +132,12 @@ pub fn solve_part2(input: &[(LightId, LightId)]) -> (isize, isize) {
         graph.add(*u, *v);
     }
 
-    // Problem parameters
-    let (light1, x1, y1) = (1, 47, 3);
+    // // Problem parameters
+    // let (light1, x1, y1) = (1, 1, 2);
+    // let (light2, x2, y2) = (2, 3, 3);
+    // let (light3, x3, y3) = (3, 1, 1);
+    // let target: LightId = 4;
+    let (light1, x1, y1) = (1, 47, 30);
     let (light2, x2, y2) = (2, 29, 59);
     let (light3, x3, y3) = (3, 56, 35);
     let target: LightId = 2026;
@@ -154,13 +162,13 @@ pub fn solve_part2(input: &[(LightId, LightId)]) -> (isize, isize) {
         }
     }
 
-    println!("results: {:?}", results);
+    // Dedup
+    let results: HashSet<_> = results.into_iter().collect();
+    let results: Vec<_> = results.into_iter().collect();
 
-    // debug_assert_eq!(results.len(), 1);
-    // todo!();
+    // println!("Possible results: {:?}", results);
 
-    // results[0]
-    todo!()
+    results.into_iter()
 }
 
 pub fn main() {
@@ -168,6 +176,7 @@ pub fn main() {
 
     let mid = solve_part1(&input);
     println!("Part 1 answer: {mid}");
-    let (x, y) = solve_part2(&input);
-    println!("Part 2 answer: {x}, {y}");
+    for (x, y) in solve_part2(&input) {
+        println!("Part 2 possible answer: {x}, {y}");
+    }
 }
