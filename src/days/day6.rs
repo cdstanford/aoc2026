@@ -5,7 +5,7 @@
 use crate::util;
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     iter,
 };
 
@@ -78,14 +78,22 @@ impl Graph {
         (distances, max_distance)
     }
 
-    pub fn find_distances(&self) -> (HashMap<LightId, usize>, usize) {
-        let edge_pieces = self
-            .edges
+    pub fn corners(&self) -> impl Iterator<Item = LightId> {
+        self.edges
+            .iter()
+            .filter(|(_key, val)| val.len() <= 2)
+            .map(|(key, _val)| *key)
+    }
+
+    pub fn edges_corners(&self) -> impl Iterator<Item = LightId> {
+        self.edges
             .iter()
             .filter(|(_key, val)| val.len() <= 3)
-            .map(|(key, _val)| *key);
+            .map(|(key, _val)| *key)
+    }
 
-        self.find_distances_core(edge_pieces)
+    pub fn find_distances(&self) -> (HashMap<LightId, usize>, usize) {
+        self.find_distances_core(self.edges_corners())
     }
 
     pub fn max_distance_vertices(&self) -> Vec<LightId> {
@@ -115,16 +123,23 @@ pub fn solve_part1(input: &[(LightId, LightId)]) -> LightId {
     v[0]
 }
 
-fn manhattan_dist((x1, y1): (isize, isize), (x2, y2): (isize, isize)) -> usize {
+/*
+    Part 2:
+    Manhattan distance triangulation solution :-)
+*/
+
+// Type for 2D coordinates
+type Pos = isize;
+
+fn manhattan_dist((x1, y1): (Pos, Pos), (x2, y2): (Pos, Pos)) -> usize {
     x1.abs_diff(x2) + y1.abs_diff(y2)
 }
 
-pub fn solve_part2(
-    input: &[(LightId, LightId)],
-) -> impl Iterator<Item = (isize, isize)> {
-    // Manhattan distance triangulation solution :-)
-    // This is not guaranteed to work.
-    // It gives a set of results, we then try all of them.
+pub fn solve_part2(input: &[(LightId, LightId)]) -> (Pos, Pos) {
+    // FIXED: Now guaranteed to work and finds a single solution.
+    // - Uses manhattan distance to find top-left and top-right corners
+    // - Then use distance from those two corners to find the two lights.
+    // - Third point is unnecessary.
 
     // Graph
     let mut graph = Graph::new();
@@ -132,43 +147,100 @@ pub fn solve_part2(
         graph.add(*u, *v);
     }
 
-    // // Problem parameters
-    // let (light1, x1, y1) = (1, 1, 2);
-    // let (light2, x2, y2) = (2, 3, 3);
-    // let (light3, x3, y3) = (3, 1, 1);
-    // let target: LightId = 4;
+    // Toy problem parameters
+    // let (light1, x1, y1) = (1, 11, 20);
+    // let (light2, x2, y2) = (2, 10, 22);
+    // let (light3, x3, y3) = (2, 12, 20);
+    // let target: LightId = 7;
+
+    // Real problem parameters
     let (light1, x1, y1) = (1, 47, 30);
     let (light2, x2, y2) = (2, 29, 59);
-    let (light3, x3, y3) = (3, 56, 35);
+    // Unneeded:
+    // let (light3, x3, y3) = (3, 56, 35);
+    // alt.:
+    // let (light1, x1, y1) = (3, 56, 35);
+    // let (light2, x2, y2) = (3, 56, 35);
     let target: LightId = 2026;
 
-    let dist1 = graph.dist(light1, target);
-    let dist2 = graph.dist(light2, target);
-    let dist3 = graph.dist(light3, target);
+    /*
+        Step 1: Use lights 1 and 2 to find corners.
+    */
+    let (top_left, top_right) = {
+        let mut top_left = None;
+        let mut top_right = None;
+        // Useful parameters
+        // Side lengths of the rectangle between lights 1 and 2
+        let sx: Pos = x1 - x2;
+        let sy: Pos = y2 - y1;
+        for corner in graph.corners() {
+            let dist1 = graph.dist(light1, corner) as Pos;
+            let dist2 = graph.dist(light2, corner) as Pos;
+            if dist1 - dist2 == sx + sy {
+                debug_assert!(top_left.is_none());
+                top_left = Some(corner);
+            } else if dist1 - dist2 == sy - sx {
+                debug_assert!(top_right.is_none());
+                top_right = Some(corner);
+            }
+        }
+        let top_left = top_left.expect("corner not found");
+        let top_right = top_right.expect("corner not found");
+
+        (top_left, top_right)
+    };
+
+    // Big square side length
+    let s = graph.dist(top_left, top_right) as Pos;
+
+    /*
+        Step 2: Find coordinates of top corners
+
+        To find top-left and top-right:
+            (dx_left, dy and dx_right, dy from light 2)
+        Side length of square: s = d_l + d_r - 2h
+        dy = (d_l + d_r - s) // 2
+        dx = d_l - h
+        dy = d_r - h
+
+        Top corners:
+        (x_l, y_t) and (x_r, y_t)
+        y_b = y_t - s
+    */
+
+    let (x_l, x_r, y_t, y_b) = {
+        let dist_l = graph.dist(light2, top_left) as Pos;
+        let dist_r = graph.dist(light2, top_right) as Pos;
+        debug_assert_eq!((dist_l + dist_r - s) % 2, 0);
+        debug_assert!(dist_l + dist_r >= s);
+        debug_assert!(dist_l <= dist_r + s);
+        debug_assert!(dist_r <= dist_l + s);
+        let h = (dist_l + dist_r - s) / 2;
+        (x2 - (dist_l - h), x2 + (dist_r - h), y2 + h, y2 + h - s)
+    };
+
+    /*
+        Step 3: Locate point using dist to corners
+    */
+
+    let dist_l = graph.dist(top_left, target);
+    let dist_r = graph.dist(top_right, target);
 
     // locate point
     let mut results = Vec::new();
-    for dx in 0..=(dist1 as isize) {
-        let dy = (dist1 as isize) - dx;
-        for (dx, dy) in [(dx, dy), (-dx, dy), (dx, -dy), (-dx, -dy)] {
-            let x = x1 + dx;
-            let y = y1 + dy;
-            debug_assert_eq!(manhattan_dist((x, y), (x1, y1)), dist1);
-            if manhattan_dist((x, y), (x2, y2)) == dist2
-                && manhattan_dist((x, y), (x3, y3)) == dist3
+    for x in x_l..=x_r {
+        for y in y_b..=y_t {
+            if manhattan_dist((x, y), (x_l, y_t)) == dist_l
+                && manhattan_dist((x, y), (x_r, y_t)) == dist_r
             {
                 results.push((x, y));
             }
         }
     }
 
-    // Dedup
-    let results: HashSet<_> = results.into_iter().collect();
-    let results: Vec<_> = results.into_iter().collect();
+    debug_assert_eq!(results.len(), 1);
 
-    // println!("Possible results: {:?}", results);
-
-    results.into_iter()
+    results[0]
 }
 
 pub fn main() {
@@ -176,7 +248,6 @@ pub fn main() {
 
     let mid = solve_part1(&input);
     println!("Part 1 answer: {mid}");
-    for (x, y) in solve_part2(&input) {
-        println!("Part 2 possible answer: {x}, {y}");
-    }
+    let (x, y) = solve_part2(&input);
+    println!("Part 2 answer: {x},{y}");
 }
