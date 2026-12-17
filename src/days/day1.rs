@@ -3,8 +3,6 @@
 //! Day 1
 //!
 
-use crate::util;
-
 use std::cmp::Ordering;
 
 const INT_MAX: usize = 1000;
@@ -73,8 +71,15 @@ pub fn solve_part2(items: impl Iterator<Item = (usize, usize)>) -> usize {
     i1 * i2 * i3
 }
 
+use crate::parsers::day1::InputParser;
+
 pub fn main() {
-    let input = util::get_input_lines_parsed::<usize>("input/day1.txt");
+    // Original
+    // let input = util::get_input_lines_parsed::<usize>("input/day1.txt");
+
+    // LALRPOP version
+    let input_str = std::fs::read_to_string("input/day1.txt").unwrap();
+    let input = InputParser::new().parse(&input_str).unwrap();
 
     let mut counts = vec![0; INT_MAX];
     for i in input {
@@ -89,4 +94,21 @@ pub fn main() {
         counts.iter().copied().enumerate().filter(|&(_i, n)| n > 0),
     );
     println!("Part 2 answer: {}", answer2);
+}
+
+#[cfg(test)]
+pub mod tests {
+    use crate::parsers::day1::InputParser;
+
+    #[test]
+    fn test_lalrpop_parser() {
+        assert_eq!(InputParser::new().parse("22"), Ok(vec![22]));
+        assert!(InputParser::new().parse("2222").is_err());
+        assert_eq!(
+            InputParser::new().parse("22\n42\n32"),
+            Ok(vec![22, 42, 32])
+        );
+        assert!(InputParser::new().parse("22\n42\n3222").is_err());
+        assert!(InputParser::new().parse("22\n42\n 32").is_err());
+    }
 }
