@@ -3,11 +3,4 @@ name = "aoc2026"
 version = "0.1.0"
 edition = "2024"
 
-# LALRPOP dependencies
-
 [dependencies]
-lalrpop-util = "0.23.2"
-
-# Add a build-time dependency on the lalrpop library:
-[build-dependencies]
-lalrpop = "0.23.2"

@@ -7,7 +7,6 @@
 #![feature(string_into_chars)]
 
 pub mod days;
-pub mod parsers;
 pub mod util;
 
 const DAYS: &[(usize, fn())] = &[
