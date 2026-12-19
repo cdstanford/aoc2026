@@ -1,14 +1,20 @@
 //!
 //! Day 7
 //!
-//! Solution using Z3
-//!
+
+/*
+    Fixed Z3 solution
+
+    Nowhere is it stated that coordinates can be non-integers.
+    So we use z3.Real.
+    Apparently, only the shovel is guaranteed to be at integer coordinates.
+*/
 
 use crate::util;
 
 use z3::{
     SatResult, Solver,
-    ast::{Bool, Int},
+    ast::{Bool, Int, Real},
 };
 
 use std::str::FromStr;
@@ -45,10 +51,24 @@ impl FromStr for Constraint {
     }
 }
 
-fn z3_vars(s: &str) -> (Int, Int) {
+fn z3_vars(s: &str) -> (Real, Real) {
     let s_x = format!("{s}_x");
     let s_y = format!("{s}_y");
-    (Int::new_const(s_x), Int::new_const(s_y))
+    (Real::new_const(s_x), Real::new_const(s_y))
+}
+
+fn pos_to_real(pos: Pos) -> Real {
+    Real::from_int(&Int::from_i64(pos))
+}
+
+// extract real back to position after get_model
+// No idea why model does not just return a Rust value and not a Z3 value.
+fn real_to_pos(r: &Real) -> Option<Pos> {
+    let (p, q) = r.as_rational()?;
+    if q != 1 {
+        return None;
+    }
+    Some(p)
 }
 
 impl From<Constraint> for Bool {
@@ -56,13 +76,15 @@ impl From<Constraint> for Bool {
         match other {
             Constraint::Eq(p, x, y) => {
                 let (p_x, p_y) = z3_vars(&p);
-                Bool::and(&[p_x.eq(x), p_y.eq(y)])
+                let x_constr = p_x.eq(pos_to_real(x));
+                let y_constr = p_y.eq(pos_to_real(y));
+                Bool::and(&[x_constr, y_constr])
             }
             Constraint::Rel(p, x, y, q) => {
                 let (p_x, p_y) = z3_vars(&p);
                 let (q_x, q_y) = z3_vars(&q);
-                let x_constr = p_x.eq(q_x + x);
-                let y_constr = p_y.eq(q_y + y);
+                let x_constr = p_x.eq(q_x + pos_to_real(x));
+                let y_constr = p_y.eq(q_y + pos_to_real(y));
                 Bool::and(&[x_constr, y_constr])
             }
             Constraint::Between(p, q, r) => {
@@ -79,6 +101,8 @@ impl From<Constraint> for Bool {
 
 #[test]
 fn test_z3() {
+    use z3::ast::Int;
+
     // example from https://docs.rs/z3/latest/z3/struct.Solver.html
     let s = Solver::new();
     let a = Int::new_const("a");
@@ -105,8 +129,11 @@ pub fn solve_part1() -> (Pos, Pos) {
     if let Some(solution) = solver.solutions([shovel_x, shovel_y], true).next()
     {
         // println!("solution found: {:?}", solution);
-        let x = solution[0].as_i64().unwrap();
-        let y = solution[1].as_i64().unwrap();
+        // println!("x as rational: {:?}", solution[0].as_rational());
+        // println!("y as rational: {:?}", solution[1].as_rational());
+
+        let x = real_to_pos(&solution[0]).expect("non-integer solution");
+        let y = real_to_pos(&solution[1]).expect("non-integer solution");
 
         return (x, y);
     }
