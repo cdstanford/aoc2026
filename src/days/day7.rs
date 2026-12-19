@@ -115,27 +115,26 @@ fn test_z3() {
     assert_eq!(vec![0, 1, 2, 3, 4], solutions);
 }
 
-pub fn solve_part1() -> (Pos, Pos) {
+pub fn read_constraints() -> Solver {
     let solver = Solver::new();
 
     for input in util::get_input_lines_parsed::<Constraint>("input/day7.txt") {
         solver.assert::<Bool>(input.into());
     }
 
-    let (shovel_x, shovel_y) = z3_vars("SHOVEL");
+    solver
+}
 
-    // println!("Assertions: {:?}", solver.get_assertions());
-
-    if let Some(solution) = solver.solutions([shovel_x, shovel_y], true).next()
-    {
+pub fn solve(solver: Solver, vars: &[Real]) -> Vec<Pos> {
+    if let Some(solution) = solver.solutions(vars, true).next() {
         // println!("solution found: {:?}", solution);
         // println!("x as rational: {:?}", solution[0].as_rational());
         // println!("y as rational: {:?}", solution[1].as_rational());
 
-        let x = real_to_pos(&solution[0]).expect("non-integer solution");
-        let y = real_to_pos(&solution[1]).expect("non-integer solution");
-
-        return (x, y);
+        return solution
+            .iter()
+            .map(|x| real_to_pos(x).expect("non-integer solution"))
+            .collect();
     }
 
     // Failure case
@@ -152,12 +151,17 @@ pub fn solve_part1() -> (Pos, Pos) {
     }
 }
 
-pub fn solve_part2() -> usize {
-    todo!()
-}
-
 pub fn main() {
-    let (x, y) = solve_part1();
-    println!("Part 1 answer: {x},{y}");
-    // println!("Part 2 answer: {}", solve_part2());
+    // Part 1
+    let (shovel_x, shovel_y) = z3_vars("SHOVEL");
+    // Part 2
+    let (x_x, x_y) = z3_vars("X");
+
+    let solver = read_constraints();
+    let solution = solve(solver, &[shovel_x, shovel_y, x_x, x_y]);
+
+    debug_assert_eq!(solution.len(), 4);
+
+    println!("Part 1 answer: {},{}", solution[0], solution[1]);
+    println!("Part 2 answer: {},{}", solution[2], solution[3]);
 }
