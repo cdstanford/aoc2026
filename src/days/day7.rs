@@ -4,6 +4,13 @@
 //! Solution using Z3
 //!
 
+use crate::util;
+
+use z3::{
+    SatResult, Solver,
+    ast::{Bool, Int},
+};
+
 use std::str::FromStr;
 
 type Pos = i64;
@@ -38,32 +45,27 @@ impl FromStr for Constraint {
     }
 }
 
-use z3::{
-    Solver,
-    ast::{Bool, Int},
-};
-
 fn z3_vars(s: &str) -> (Int, Int) {
     let s_x = format!("{s}_x");
     let s_y = format!("{s}_y");
     (Int::new_const(s_x), Int::new_const(s_y))
 }
 
-impl Into<Bool> for Constraint {
-    fn into(self) -> Bool {
-        match self {
-            Self::Eq(p, x, y) => {
+impl From<Constraint> for Bool {
+    fn from(other: Constraint) -> Bool {
+        match other {
+            Constraint::Eq(p, x, y) => {
                 let (p_x, p_y) = z3_vars(&p);
                 Bool::and(&[p_x.eq(x), p_y.eq(y)])
             }
-            Self::Rel(p, x, y, q) => {
+            Constraint::Rel(p, x, y, q) => {
                 let (p_x, p_y) = z3_vars(&p);
                 let (q_x, q_y) = z3_vars(&q);
                 let x_constr = p_x.eq(q_x + x);
                 let y_constr = p_y.eq(q_y + y);
                 Bool::and(&[x_constr, y_constr])
             }
-            Self::Between(p, q, r) => {
+            Constraint::Between(p, q, r) => {
                 let (p_x, p_y) = z3_vars(&p);
                 let (q_x, q_y) = z3_vars(&q);
                 let (r_x, r_y) = z3_vars(&r);
@@ -100,7 +102,8 @@ pub fn solve_part1() -> (Pos, Pos) {
 
     // println!("Assertions: {:?}", solver.get_assertions());
 
-    for solution in solver.solutions([shovel_x, shovel_y], true) {
+    if let Some(solution) = solver.solutions([shovel_x, shovel_y], true).next()
+    {
         // println!("solution found: {:?}", solution);
         let x = solution[0].as_i64().unwrap();
         let y = solution[1].as_i64().unwrap();
@@ -108,14 +111,23 @@ pub fn solve_part1() -> (Pos, Pos) {
         return (x, y);
     }
 
-    panic!("Z3: no solution found (unsat)");
+    // Failure case
+    match solver.check() {
+        SatResult::Sat => {
+            unreachable!();
+        }
+        SatResult::Unsat => {
+            panic!("Z3: no solution found (unsat)");
+        }
+        SatResult::Unknown => {
+            panic!("Z3: no solution found (unknown)");
+        }
+    }
 }
 
 pub fn solve_part2() -> usize {
     todo!()
 }
-
-use crate::util;
 
 pub fn main() {
     let (x, y) = solve_part1();
