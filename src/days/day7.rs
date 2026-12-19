@@ -1,10 +1,12 @@
 //!
 //! Day 7
 //!
+//! Solution using Z3
+//!
 
 use std::str::FromStr;
 
-type Pos = isize;
+type Pos = i64;
 
 #[derive(Clone, Debug)]
 pub enum Constraint {
@@ -36,8 +38,77 @@ impl FromStr for Constraint {
     }
 }
 
-pub fn solve_part1() -> usize {
-    todo!()
+use z3::{
+    Solver,
+    ast::{Bool, Int},
+};
+
+fn z3_vars(s: &str) -> (Int, Int) {
+    let s_x = format!("{s}_x");
+    let s_y = format!("{s}_y");
+    (Int::new_const(s_x), Int::new_const(s_y))
+}
+
+impl Into<Bool> for Constraint {
+    fn into(self) -> Bool {
+        match self {
+            Self::Eq(p, x, y) => {
+                let (p_x, p_y) = z3_vars(&p);
+                Bool::and(&[p_x.eq(x), p_y.eq(y)])
+            }
+            Self::Rel(p, x, y, q) => {
+                let (p_x, p_y) = z3_vars(&p);
+                let (q_x, q_y) = z3_vars(&q);
+                let x_constr = p_x.eq(q_x + x);
+                let y_constr = p_y.eq(q_y + y);
+                Bool::and(&[x_constr, y_constr])
+            }
+            Self::Between(p, q, r) => {
+                let (p_x, p_y) = z3_vars(&p);
+                let (q_x, q_y) = z3_vars(&q);
+                let (r_x, r_y) = z3_vars(&r);
+                let x_constr = (&p_x + &p_x).eq(q_x + r_x);
+                let y_constr = (&p_y + &p_y).eq(q_y + r_y);
+                Bool::and(&[x_constr, y_constr])
+            }
+        }
+    }
+}
+
+#[test]
+fn test_z3() {
+    // example from https://docs.rs/z3/latest/z3/struct.Solver.html
+    let s = Solver::new();
+    let a = Int::new_const("a");
+    s.assert(a.le(4));
+    s.assert(a.ge(0));
+    let solutions: Vec<_> = s.solutions(a, true).collect();
+    let mut solutions: Vec<_> =
+        solutions.into_iter().map(|a| a.as_i64().unwrap()).collect();
+    solutions.sort();
+    assert_eq!(vec![0, 1, 2, 3, 4], solutions);
+}
+
+pub fn solve_part1() -> (Pos, Pos) {
+    let solver = Solver::new();
+
+    for input in util::get_input_lines_parsed::<Constraint>("input/day7.txt") {
+        solver.assert::<Bool>(input.into());
+    }
+
+    let (shovel_x, shovel_y) = z3_vars("shovel");
+
+    println!("Assertions: {:?}", solver.get_assertions());
+
+    for solution in solver.solutions([shovel_x, shovel_y], true) {
+        println!("solution found: {:?}", solution);
+        let x = solution[0].as_i64().unwrap();
+        let y = solution[1].as_i64().unwrap();
+
+        return (x, y);
+    }
+
+    panic!("Z3: no solution found (unsat)");
 }
 
 pub fn solve_part2() -> usize {
@@ -47,10 +118,7 @@ pub fn solve_part2() -> usize {
 use crate::util;
 
 pub fn main() {
-    for input in util::get_input_lines_parsed::<Constraint>("input/day7.txt") {
-        println!("{:?}", input);
-    }
-
-    // println!("Part 1 answer: {}", solve_part1());
+    let (x, y) = solve_part1();
+    println!("Part 1 answer: {x},{y}");
     // println!("Part 2 answer: {}", solve_part2());
 }
