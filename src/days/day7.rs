@@ -82,9 +82,9 @@ fn test_z3() {
     let a = Int::new_const("a");
     s.assert(a.le(4));
     s.assert(a.ge(0));
-    let solutions: Vec<_> = s.solutions(a, true).collect();
+    let solutions: Vec<_> = s.solutions([a], true).collect();
     let mut solutions: Vec<_> =
-        solutions.into_iter().map(|a| a.as_i64().unwrap()).collect();
+        solutions.into_iter().map(|a| a[0].as_i64().unwrap()).collect();
     solutions.sort();
     assert_eq!(vec![0, 1, 2, 3, 4], solutions);
 }
@@ -96,12 +96,12 @@ pub fn solve_part1() -> (Pos, Pos) {
         solver.assert::<Bool>(input.into());
     }
 
-    let (shovel_x, shovel_y) = z3_vars("shovel");
+    let (shovel_x, shovel_y) = z3_vars("SHOVEL");
 
-    println!("Assertions: {:?}", solver.get_assertions());
+    // println!("Assertions: {:?}", solver.get_assertions());
 
     for solution in solver.solutions([shovel_x, shovel_y], true) {
-        println!("solution found: {:?}", solution);
+        // println!("solution found: {:?}", solution);
         let x = solution[0].as_i64().unwrap();
         let y = solution[1].as_i64().unwrap();
 
