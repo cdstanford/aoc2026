@@ -2,68 +2,64 @@
 //! Day 8
 //!
 
-use std::collections::VecDeque;
-
 use crate::util;
 
 #[derive(Debug, Clone)]
 pub struct State {
-    seq: VecDeque<char>,
-    // Solution that pops off chars from the front, for minimum space
-    // Step counter (offset from original sequence)
-    offset: usize,
+    seq: Vec<char>,
+    round: usize,
 }
 
 impl State {
     pub fn new(seed: &str) -> Self {
         let seq = seed.chars().collect();
-        let offset = 0;
-        Self { seq, offset }
+        let round = 0;
+        Self { seq, round }
     }
 
     pub fn debug(&self) -> String {
         self.seq.iter().collect()
     }
 
-    pub fn curr_prefix(&self, i: usize) -> impl Iterator<Item = char> {
-        self.seq.iter().take(i).copied()
+    pub fn curr_slice(
+        &self,
+        i: usize,
+        len: usize,
+    ) -> impl Iterator<Item = char> {
+        self.seq.iter().skip(i).take(len).copied()
     }
 
     pub fn step(&mut self) {
-        self.offset += 1;
-        let temp: Vec<_> = self.curr_prefix(self.offset).collect();
+        self.round += 1;
+        let temp: Vec<_> =
+            self.curr_slice(self.round - 1, self.round).collect();
         self.seq.extend(temp.into_iter().rev());
-        self.seq.pop_front();
-    }
-
-    pub fn offset(&self) -> usize {
-        self.offset
     }
 
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
-        self.offset + self.seq.len()
+        self.seq.len()
     }
 
-    pub fn get_slice(&self, i: usize, j: usize) -> impl Iterator<Item = char> {
-        debug_assert!(i >= self.offset());
-        debug_assert!(j < self.len());
-        debug_assert!(i <= j);
+    pub fn get_slice(
+        &mut self,
+        i: usize,
+        len: usize,
+    ) -> impl Iterator<Item = char> {
+        while self.len() < i + len {
+            // println!("debug: {:?}", state.debug());
 
-        self.seq.iter().skip(i - self.offset()).take(j - i).copied()
+            self.step()
+        }
+
+        // println!("debug: {:?}", state.debug());
+
+        self.seq.iter().skip(i).take(len).copied()
     }
 }
 
 pub fn solve(mut state: State, start_idx: usize, length: usize) -> String {
-    while state.len() < start_idx + length {
-        // println!("debug: {:?}", state.debug());
-
-        state.step()
-    }
-
-    // println!("debug: {:?}", state.debug());
-
-    state.get_slice(start_idx, start_idx + length).collect()
+    state.get_slice(start_idx, length).collect()
 }
 
 const PART2_OFFSET: usize = 100000000000000;
