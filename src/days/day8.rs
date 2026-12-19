@@ -54,8 +54,7 @@ impl State {
     }
 }
 
-pub fn solve_part1(mut state: State, start: usize, length: usize) -> String {
-    let start_idx = start - 1;
+pub fn solve(mut state: State, start_idx: usize, length: usize) -> String {
     while state.len() < start_idx + length {
         // println!("debug: {:?}", state.debug());
 
@@ -67,22 +66,23 @@ pub fn solve_part1(mut state: State, start: usize, length: usize) -> String {
     state.get_slice(start_idx, start_idx + length).collect()
 }
 
-pub fn solve_part2() -> usize {
-    todo!()
-}
+const PART2_OFFSET: usize = 100000000000000;
 
 pub fn main() {
     let mut input = util::get_input_lines("input/day8.txt");
     let seed = input.next().unwrap().split(": ").nth(1).unwrap().to_string();
     let start: usize =
         input.next().unwrap().split(": ").nth(1).unwrap().parse().unwrap();
+    let start_idx = start - 1;
     let length: usize =
         input.next().unwrap().split(": ").nth(1).unwrap().parse().unwrap();
 
     // println!("{:?} {:?} {:?}", seed, start, length);
 
     let state = State::new(&seed);
-
-    println!("Part 1 answer: {}", solve_part1(state, start, length));
-    // println!("Part 2 answer: {}", solve_part2());
+    println!("Part 1 answer: {}", solve(state.clone(), start_idx, length));
+    println!(
+        "Part 2 answer: {}",
+        solve(state, start_idx + PART2_OFFSET, length)
+    );
 }
