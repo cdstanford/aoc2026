@@ -76,8 +76,6 @@ impl Cell {
         } else if self.up && self.left {
             13
         } else {
-            // #
-            eprintln!("warning: got cost of a barrier");
             0
         }
     }
@@ -120,6 +118,13 @@ impl MaybeCell {
         match self {
             Self::Any => default,
             Self::Fixed(cell) => cell.right,
+        }
+    }
+
+    pub fn cost(&self) -> usize {
+        match self {
+            Self::Any => 0,
+            Self::Fixed(c) => c.cost(),
         }
     }
 }
@@ -242,6 +247,21 @@ impl Grid {
             None
         }
     }
+
+    pub fn position_factor(i: usize, j: usize) -> usize {
+        i + 1 + 1000 * j
+    }
+
+    // Total cost of the grid
+    pub fn cost(&self) -> usize {
+        let mut cost = 0;
+        for (i, row) in self.0.iter().enumerate() {
+            for (j, cell) in row.iter().enumerate() {
+                cost += cell.cost() * Self::position_factor(i, j)
+            }
+        }
+        cost
+    }
 }
 
 pub fn solve_part1(grid: &mut Grid) -> usize {
@@ -254,8 +274,6 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
         }
     }
 
-    let mut cost: usize = 0;
-
     // DFS, re-adding cells when a neighbor is forced
     while !to_visit.is_empty() {
         let next = to_visit.iter().next().copied().unwrap();
@@ -265,14 +283,13 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
             && let Some(c) = grid.is_forced(i, j)
         {
             // Determine cell and add to cost
-            cost += c.cost();
             grid.0[i][j] = MaybeCell::Fixed(c);
             // Add neighbors to visited queue
             to_visit.extend(grid.neighbors(i, j));
         }
     }
 
-    cost
+    grid.cost()
 }
 
 // pub fn solve_part2(grid: &Grid) -> usize {
