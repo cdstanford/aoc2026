@@ -19,9 +19,9 @@ const DAYS: &[(usize, fn())] = &[
     (7, days::day7::main),
     (8, days::day8::main),
     (9, days::day9::main),
-    // (10, days::day10::main),
-    // (11, days::day11::main),
-    // (12, days::day12::main),
+    (10, days::day10::main),
+    (11, days::day11::main),
+    (12, days::day12::main),
 ];
 
 fn main() {
