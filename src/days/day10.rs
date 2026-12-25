@@ -57,7 +57,8 @@ impl Maze {
         })
     }
 
-    pub fn dist_to(&self, src_i: usize, src_j: usize) -> Option<usize> {
+    // Distance to destination
+    pub fn dist_to_dest(&self, src_i: usize, src_j: usize) -> usize {
         // BFS
         let mut visited = HashSet::new();
         let mut to_visit = VecDeque::new();
@@ -74,7 +75,7 @@ impl Maze {
                 continue;
             }
             if (self.dest_fun)(tile) {
-                return Some(d);
+                return d;
             }
             visited.insert((i, j));
 
@@ -85,7 +86,7 @@ impl Maze {
             to_visit.push_back((i, j + 1, d + 1));
         }
         // No route found
-        None
+        panic!("Failed to solve maze from: {src_i}, {src_j}");
     }
 
     /*
@@ -126,7 +127,7 @@ impl Maze {
 fn solve_maze_part1(maze: &Maze) -> usize {
     let mut dist = 0;
     for (i1, j1) in maze.sources() {
-        dist += maze.dist_to(i1, j1).expect("failed to solve maze");
+        dist += maze.dist_to_dest(i1, j1);
     }
     dist
 }
@@ -148,8 +149,18 @@ struct SearchNode {
 
 impl SearchNode {
     // constructor - calculates A* heuristic
-    pub fn from_tiles(robots: Vec<(usize, usize)>, maze: &Maze) -> Self {
-        todo!()
+    // this uses part 1 dist function
+    pub fn from_tiles(
+        robots: Vec<(usize, usize)>,
+        dist: usize,
+        maze: &Maze,
+    ) -> Self {
+        let heuristic = robots
+            .iter()
+            .map(|&(i, j)| maze.dist_to_dest(i, j))
+            .max()
+            .expect("empty robot list");
+        Self { robots, dist, heuristic }
     }
 
     // A-star priority
@@ -166,6 +177,7 @@ impl SearchNode {
 
     // Check neighbors
     pub fn neighbors(&self, maze: &Maze) -> [SearchNode; 4] {
+        let dist = self.dist + 1;
         let robots_up =
             self.robots.iter().map(|&(i, j)| maze.go_up(i, j)).collect();
         let robots_down =
@@ -174,10 +186,10 @@ impl SearchNode {
             self.robots.iter().map(|&(i, j)| maze.go_left(i, j)).collect();
         let robots_right =
             self.robots.iter().map(|&(i, j)| maze.go_right(i, j)).collect();
-        let node_up = Self::from_tiles(robots_up, maze);
-        let node_down = Self::from_tiles(robots_down, maze);
-        let node_left = Self::from_tiles(robots_left, maze);
-        let node_right = Self::from_tiles(robots_right, maze);
+        let node_up = Self::from_tiles(robots_up, dist, maze);
+        let node_down = Self::from_tiles(robots_down, dist, maze);
+        let node_left = Self::from_tiles(robots_left, dist, maze);
+        let node_right = Self::from_tiles(robots_right, dist, maze);
         [node_up, node_down, node_left, node_right]
     }
 }
@@ -201,9 +213,17 @@ fn solve_maze_part2(maze: &Maze) -> usize {
     let mut visited = HashSet::new();
     let mut to_visit = BinaryHeap::new();
 
-    to_visit.push(SearchNode::from_tiles(source_tiles, maze));
+    to_visit.push(SearchNode::from_tiles(source_tiles, 0, maze));
 
+    // let mut i = 0;
     while let Some(node) = to_visit.pop() {
+        // println!("visiting: {:?}", node);
+        // println!("{}", node.priority());
+        // println!(
+        //     "visited: {} | visiting: dist: {}, heuristic: {}",
+        //     i, node.dist, node.heuristic,
+        // );
+
         if visited.contains(&node.robots) {
             continue;
         }
@@ -215,6 +235,8 @@ fn solve_maze_part2(maze: &Maze) -> usize {
             to_visit.push(neighbor);
         }
         visited.insert(node.robots);
+
+        // i += 1;
     }
 
     // No route found
