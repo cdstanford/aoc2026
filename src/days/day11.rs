@@ -168,13 +168,18 @@ pub fn solve_part1(commands: &[Command]) -> Val {
 pub const VAL_MIN: Val = i64::MIN;
 pub const VAL_MAX: Val = i64::MAX;
 
+pub fn range_len(a: Val, b: Val) -> u128 {
+    debug_assert!(a <= b);
+    ((b as i128) + 1 - (a as i128)) as u128
+}
+
 // Model counting version using interval binary search
 pub fn solve_commands_model_count(
     commands: &[Command],
     start: Int,
     end: Int,
     solve_for: Int,
-) -> usize {
+) -> u128 {
     let mut acc = start;
     for command in commands {
         // println!("{:?}", command);
@@ -185,26 +190,52 @@ pub fn solve_commands_model_count(
 
     // dbg!(solver.get_assertions());
 
-    let mut num_solutions: usize = 0;
+    let mut num_solutions: u128 = 0;
+
+    // Progress tracking
+    let mut num_checked: u128 = 0;
+    let solution_space: u128 = range_len(VAL_MIN, VAL_MAX);
 
     let mut intervals_to_check = vec![(VAL_MIN, VAL_MAX)];
     while let Some((a, b)) = intervals_to_check.pop() {
-        print!("CHECKING: {} {}", a, b);
+        if cfg!(debug_assertions) {
+            let progress = num_checked as f64 * 100.0 / solution_space as f64;
+            print!(
+                "Solved: {:.30}% | Pending: {} | Checking [{}, {}]",
+                progress,
+                intervals_to_check.len(),
+                a,
+                b
+            );
+        }
 
         // Check if interval [a, b] forces the constraint (or its negation)
         // if forced, count interval, otherwise split into two sub-intervals
         let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
         let (force_t, force_f) = z3_check_forces(interval, constraint.clone());
         if force_t {
-            println!(" ... full");
             debug_assert!(!force_f);
-            num_solutions += (b + 1 - a) as usize;
+            num_solutions += range_len(a, b);
+
+            if cfg!(debug_assertions) {
+                println!(" ... full");
+                num_checked += range_len(a, b);
+            }
+
             continue;
         } else if force_f {
-            println!(" ... empty");
+            if cfg!(debug_assertions) {
+                println!(" ... empty");
+                num_checked += range_len(a, b);
+            }
+
             continue;
         }
-        println!(" ... indeterminate");
+
+        if cfg!(debug_assertions) {
+            println!(" ... indeterminate");
+        }
+
         let mid = a.midpoint(b);
         debug_assert!(a < b);
         debug_assert!(a <= mid);
@@ -216,7 +247,7 @@ pub fn solve_commands_model_count(
     num_solutions
 }
 
-pub fn solve_part2(commands: &[Command]) -> usize {
+pub fn solve_part2(commands: &[Command]) -> u128 {
     let start = Int::new_const("acc");
     let end = Int::from_i64(2026);
     let solve_for = start.clone();
