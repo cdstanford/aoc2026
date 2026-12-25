@@ -77,23 +77,16 @@ impl Command {
     }
 }
 
-pub fn solve(solver: Solver, vars: &[Int]) -> Vec<Val> {
-    if let Some(solution) = solver.solutions(vars, true).next() {
-        // println!("solution found: {:?}", solution);
-        // println!("x as rational: {:?}", solution[0].as_rational());
-        // println!("y as rational: {:?}", solution[1].as_rational());
-
-        return solution
-            .iter()
-            .map(|x| Int::as_i64(x).expect("non-ground solution"))
-            .collect();
-    }
-
-    // Failure case
+pub fn solve(solver: Solver, vars: &[Int]) -> impl Iterator<Item = Vec<Val>> {
     match solver.check() {
-        SatResult::Sat => {
-            unreachable!();
-        }
+        SatResult::Sat => solver.solutions(vars, true).map(|solution| {
+            // println!("solution found: {:?}", solution);
+
+            solution
+                .iter()
+                .map(|x| Int::as_i64(x).expect("non-ground solution"))
+                .collect()
+        }),
         SatResult::Unsat => {
             panic!("Z3: no solution found (unsat)");
         }
@@ -103,23 +96,41 @@ pub fn solve(solver: Solver, vars: &[Int]) -> Vec<Val> {
     }
 }
 
-pub fn solve_part1(commands: &[Command]) -> Val {
-    let mut acc = Int::from_i64(2026);
+pub fn solve_commands(
+    commands: &[Command],
+    start: Int,
+    end: Int,
+    solve_for: &[Int],
+) -> impl Iterator<Item = Val> {
+    let mut acc = start;
     for command in commands {
-        // println!("{:?}", comm);
+        // println!("{:?}", command);
         acc = command.eval_z3(acc);
     }
 
     let solver = Solver::new();
-    let acc_var = Int::new_const("acc");
-    solver.assert(acc_var.eq(acc));
-    let result = solve(solver, &[acc_var]);
-    debug_assert_eq!(result.len(), 1);
-    result[0]
+    solver.assert(acc.eq(end));
+
+    // dbg!(solver.get_assertions());
+
+    solve(solver, solve_for).map(|solution| {
+        debug_assert_eq!(solution.len(), 1);
+        solution[0]
+    })
 }
 
-pub fn solve_part2(_commands: &[Command]) -> Val {
-    todo!()
+pub fn solve_part1(commands: &[Command]) -> Val {
+    let start = Int::from_i64(2026);
+    let end = Int::new_const("acc_final");
+    let solve_for = vec![end.clone()];
+    solve_commands(commands, start, end, &solve_for).next().unwrap()
+}
+
+pub fn solve_part2(commands: &[Command]) -> usize {
+    let start = Int::new_const("acc");
+    let end = Int::from_i64(2026);
+    let solve_for = vec![start.clone()];
+    solve_commands(commands, start, end, &solve_for).count()
 }
 
 /*
