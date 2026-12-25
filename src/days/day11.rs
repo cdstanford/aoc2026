@@ -58,7 +58,10 @@ impl FromStr for Command {
     Z3 solution
 */
 
-use z3::{SatResult, Solver, ast::Int};
+use z3::{
+    SatResult, Solver,
+    ast::{Bool, Int},
+};
 
 impl Command {
     pub fn eval_z3(&self, acc: Int) -> Int {
@@ -77,10 +80,13 @@ impl Command {
     }
 }
 
-pub fn solve(solver: Solver, vars: &[Int]) -> impl Iterator<Item = Vec<Val>> {
+pub fn z3_enumerate_solutions(
+    solver: Solver,
+    vars: &[Int],
+) -> impl Iterator<Item = Vec<Val>> {
     match solver.check() {
         SatResult::Sat => solver.solutions(vars, true).map(|solution| {
-            // println!("solution found: {:?}", solution);
+            println!("solution found: {:?}", solution);
 
             solution
                 .iter()
@@ -95,6 +101,35 @@ pub fn solve(solver: Solver, vars: &[Int]) -> impl Iterator<Item = Vec<Val>> {
         }
     }
 }
+
+// Check a formula, panic on unknown
+pub fn z3_check_unwrap(formula: Bool) -> bool {
+    let solver = Solver::new();
+    solver.assert(formula);
+    match solver.check() {
+        SatResult::Sat => true,
+        SatResult::Unsat => false,
+        SatResult::Unknown => {
+            panic!("Z3: unable to solve (unknown)");
+        }
+    }
+}
+
+/*
+    Utility for part 2
+    Check if p implies q - or if p implies NOT q.
+    Return: bool for if it forces q, bool for if it forces q.
+    Panic on UNKNOWN.
+*/
+pub fn z3_check_forces(p: Bool, q: Bool) -> (bool, bool) {
+    let case1 = !z3_check_unwrap(Bool::and(&[p.clone(), Bool::not(&q)]));
+    let case2 = !z3_check_unwrap(Bool::and(&[p, q]));
+    (case1, case2)
+}
+
+/*
+    Part 1 solution
+*/
 
 pub fn solve_commands(
     commands: &[Command],
@@ -113,7 +148,7 @@ pub fn solve_commands(
 
     // dbg!(solver.get_assertions());
 
-    solve(solver, solve_for).map(|solution| {
+    z3_enumerate_solutions(solver, solve_for).map(|solution| {
         debug_assert_eq!(solution.len(), 1);
         solution[0]
     })
@@ -126,11 +161,66 @@ pub fn solve_part1(commands: &[Command]) -> Val {
     solve_commands(commands, start, end, &solve_for).next().unwrap()
 }
 
+/*
+    Part 2 solution
+*/
+
+pub const VAL_MIN: Val = i64::MIN;
+pub const VAL_MAX: Val = i64::MAX;
+
+// Model counting version using interval binary search
+pub fn solve_commands_model_count(
+    commands: &[Command],
+    start: Int,
+    end: Int,
+    solve_for: Int,
+) -> usize {
+    let mut acc = start;
+    for command in commands {
+        // println!("{:?}", command);
+        acc = command.eval_z3(acc);
+    }
+
+    let constraint = acc.eq(end);
+
+    // dbg!(solver.get_assertions());
+
+    let mut num_solutions: usize = 0;
+
+    let mut intervals_to_check = vec![(VAL_MIN, VAL_MAX)];
+    while let Some((a, b)) = intervals_to_check.pop() {
+        print!("CHECKING: {} {}", a, b);
+
+        // Check if interval [a, b] forces the constraint (or its negation)
+        // if forced, count interval, otherwise split into two sub-intervals
+        let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
+        let (force_t, force_f) = z3_check_forces(interval, constraint.clone());
+        if force_t {
+            println!(" ... full");
+            debug_assert!(!force_f);
+            num_solutions += (b + 1 - a) as usize;
+            continue;
+        } else if force_f {
+            println!(" ... empty");
+            continue;
+        }
+        println!(" ... indeterminate");
+        let mid = a.midpoint(b);
+        debug_assert!(a < b);
+        debug_assert!(a <= mid);
+        debug_assert!(mid < b);
+        intervals_to_check.push((a, mid));
+        intervals_to_check.push((mid + 1, b));
+    }
+
+    num_solutions
+}
+
 pub fn solve_part2(commands: &[Command]) -> usize {
     let start = Int::new_const("acc");
     let end = Int::from_i64(2026);
-    let solve_for = vec![start.clone()];
-    solve_commands(commands, start, end, &solve_for).count()
+    let solve_for = start.clone();
+    solve_commands_model_count(commands, start, end, solve_for)
 }
 
 /*
