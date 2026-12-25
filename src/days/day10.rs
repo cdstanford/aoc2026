@@ -3,8 +3,9 @@
 //!
 
 use std::{
+    cell::RefCell,
     cmp::Ordering,
-    collections::{BinaryHeap, HashSet, VecDeque},
+    collections::{BinaryHeap, HashMap, HashSet, VecDeque},
 };
 
 use crate::util;
@@ -37,6 +38,9 @@ pub struct Maze {
     source_fun: fn(Tile) -> bool,
     barrier_fun: fn(Tile) -> bool,
     dest_fun: fn(Tile) -> bool,
+
+    // distance cache:
+    cache: RefCell<HashMap<(usize, usize), usize>>,
 }
 
 impl Maze {
@@ -44,7 +48,8 @@ impl Maze {
         let source_fun = |tile| matches!(tile, Tile::Robot);
         let barrier_fun = |tile| matches!(tile, Tile::Barrier);
         let dest_fun = |tile| matches!(tile, Tile::Shelter);
-        Self { tiles, source_fun, barrier_fun, dest_fun }
+        let cache = RefCell::new(HashMap::new());
+        Self { tiles, source_fun, barrier_fun, dest_fun, cache }
     }
 
     pub fn sources(&self) -> impl Iterator<Item = (usize, usize)> {
@@ -87,6 +92,14 @@ impl Maze {
         }
         // No route found
         panic!("Failed to solve maze from: {src_i}, {src_j}");
+    }
+
+    // Distance to destination - cached
+    pub fn dist_to_dest_cached(&self, src_i: usize, src_j: usize) -> usize {
+        let mut cache = self.cache.borrow_mut();
+        *cache
+            .entry((src_i, src_j))
+            .or_insert_with(|| self.dist_to_dest(src_i, src_j))
     }
 
     /*
@@ -157,7 +170,7 @@ impl SearchNode {
     ) -> Self {
         let heuristic = robots
             .iter()
-            .map(|&(i, j)| maze.dist_to_dest(i, j))
+            .map(|&(i, j)| maze.dist_to_dest_cached(i, j))
             .max()
             .expect("empty robot list");
         Self { robots, dist, heuristic }
