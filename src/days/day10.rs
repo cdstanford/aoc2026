@@ -16,6 +16,7 @@ pub enum Tile {
     Robot,
     Shelter,
 }
+
 impl TryFrom<char> for Tile {
     type Error = String;
     fn try_from(c: char) -> Result<Self, String> {
@@ -31,37 +32,32 @@ impl TryFrom<char> for Tile {
 }
 
 #[derive(Debug, Clone)]
-pub struct Maze(Vec<Vec<Tile>>);
+pub struct Maze {
+    tiles: Vec<Vec<Tile>>,
+    source_fun: fn(Tile) -> bool,
+    barrier_fun: fn(Tile) -> bool,
+    dest_fun: fn(Tile) -> bool,
+}
 
 impl Maze {
     pub fn new(tiles: Vec<Vec<Tile>>) -> Self {
-        Self(tiles)
+        let source_fun = |tile| matches!(tile, Tile::Robot);
+        let barrier_fun = |tile| matches!(tile, Tile::Barrier);
+        let dest_fun = |tile| matches!(tile, Tile::Shelter);
+        Self { tiles, source_fun, barrier_fun, dest_fun }
     }
 
-    pub fn tiles<F>(&self, f: F) -> impl Iterator<Item = (usize, usize, Tile)>
-    where
-        F: Fn(Tile) -> bool + Clone + 'static,
-    {
-        self.0.iter().enumerate().flat_map(move |(i, row)| {
-            let f = f.clone();
+    pub fn sources(&self) -> impl Iterator<Item = (usize, usize)> {
+        self.tiles.iter().enumerate().flat_map(move |(i, row)| {
+            let f = self.source_fun;
             row.iter()
                 .enumerate()
                 .filter(move |(_j, tile)| f(**tile))
-                .map(move |(j, tile)| (i, j, *tile))
+                .map(move |(j, _tile)| (i, j))
         })
     }
 
-    pub fn dist_to<F1, F2>(
-        &self,
-        src_i: usize,
-        src_j: usize,
-        barrier_fun: F1,
-        dest_fun: F2,
-    ) -> Option<usize>
-    where
-        F1: Fn(Tile) -> bool + Clone + 'static,
-        F2: Fn(Tile) -> bool + Clone + 'static,
-    {
+    pub fn dist_to(&self, src_i: usize, src_j: usize) -> Option<usize> {
         // BFS
         let mut visited = HashSet::new();
         let mut to_visit = VecDeque::new();
@@ -71,13 +67,13 @@ impl Maze {
             if visited.contains(&(i, j)) {
                 continue;
             }
-            let tile = self.0[i][j];
+            let tile = self.tiles[i][j];
 
             // skip barriers, check destination
-            if barrier_fun(tile) {
+            if (self.barrier_fun)(tile) {
                 continue;
             }
-            if dest_fun(tile) {
+            if (self.dest_fun)(tile) {
                 return Some(d);
             }
             visited.insert((i, j));
@@ -107,8 +103,7 @@ impl Maze {
         i2: usize,
         j2: usize,
     ) -> (usize, usize) {
-        todo!()
-        // if (self.barrier_fun)(self.0[i2][j2]) { (i1, j1) } else { (i2, j2) }
+        if (self.barrier_fun)(self.tiles[i2][j2]) { (i1, j1) } else { (i2, j2) }
     }
     pub fn go_up(&self, i: usize, j: usize) -> (usize, usize) {
         self.go_else(i, j, i - 1, j)
@@ -130,13 +125,8 @@ impl Maze {
 
 fn solve_maze_part1(maze: &Maze) -> usize {
     let mut dist = 0;
-    let robot_tiles = maze.tiles(|t| matches!(t, Tile::Robot));
-    for (i1, j1, _t1) in robot_tiles {
-        let is_barrier = |t2| matches!(t2, Tile::Barrier);
-        let is_shelter = |t2| matches!(t2, Tile::Shelter);
-        dist += maze
-            .dist_to(i1, j1, is_barrier, is_shelter)
-            .expect("failed to solve maze");
+    for (i1, j1) in maze.sources() {
+        dist += maze.dist_to(i1, j1).expect("failed to solve maze");
     }
     dist
 }
@@ -205,10 +195,7 @@ impl PartialOrd for SearchNode {
 }
 
 fn solve_maze_part2(maze: &Maze) -> usize {
-    let source_tiles = maze
-        .tiles(|t| matches!(t, Tile::Robot))
-        .map(|(i, j, _t)| (i, j))
-        .collect();
+    let source_tiles = maze.sources().collect();
 
     // A* search
     let mut visited = HashSet::new();
