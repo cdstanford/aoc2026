@@ -5,7 +5,7 @@
 use std::{
     fmt::Debug,
     fs::File,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Lines},
     str::FromStr,
 };
 
@@ -62,5 +62,72 @@ where
 {
     get_input_chars(input_path).map(|c| {
         c.try_into().unwrap_or_else(|e| panic!("failed to parse: {:?}", e))
+    })
+}
+
+/*
+    Input 2D blocks, separated by newlines
+*/
+
+#[derive(Debug)]
+pub struct BlockReader {
+    buf_lines: Lines<BufReader<File>>,
+}
+
+impl BlockReader {
+    pub fn new(path: &str) -> Self {
+        let file = File::open(path).unwrap();
+        Self { buf_lines: BufReader::new(file).lines() }
+    }
+}
+
+impl Iterator for BlockReader {
+    type Item = Vec<String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let mut result = Vec::new();
+        for line in self.buf_lines.by_ref() {
+            let line = line.unwrap_or_else(|e| {
+                panic!("failed to parse line: {:?}", e);
+            });
+            if line.is_empty() {
+                return Some(result);
+            }
+            result.push(line);
+        }
+        if result.is_empty() {
+            return None;
+        }
+        Some(result)
+    }
+}
+
+pub fn get_input_char_blocks(
+    input_path: &str,
+) -> impl Iterator<Item = Vec<Vec<char>>> {
+    let reader = BlockReader::new(input_path);
+    reader.map(|v| v.into_iter().map(|s| s.into_chars().collect()).collect())
+}
+
+pub fn get_input_char_blocks_parsed<T>(
+    input_path: &str,
+) -> impl Iterator<Item = Vec<Vec<T>>>
+where
+    T: TryFrom<char>,
+    <T as TryFrom<char>>::Error: Debug,
+{
+    let reader = BlockReader::new(input_path);
+    reader.map(|v| {
+        v.into_iter()
+            .map(|s| {
+                s.into_chars()
+                    .map(|c| {
+                        c.try_into().unwrap_or_else(|e| {
+                            panic!("failed to parse: {:?}", e)
+                        })
+                    })
+                    .collect()
+            })
+            .collect()
     })
 }
