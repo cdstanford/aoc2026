@@ -249,7 +249,7 @@ pub fn solve_commands_model_count(
         // (2020, 2030)
         // TODO
         // find_solution_region()
-        (-100_000_000, 0)
+        (VAL_MIN, VAL_MAX)
     } else {
         (VAL_MIN, VAL_MAX)
     };
@@ -314,7 +314,10 @@ pub fn solve_commands_model_count(
             // println!(" ... indeterminate");
         }
 
-        let mid = a.midpoint(b);
+        let mut mid = a.midpoint(b);
+        if mid == b {
+            mid -= 1;
+        }
         debug_assert!(a < b);
         debug_assert!(a <= mid);
         debug_assert!(mid < b);
