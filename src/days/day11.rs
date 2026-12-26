@@ -102,31 +102,6 @@ pub fn z3_enumerate_solutions(
     }
 }
 
-// Check a formula, panic on unknown
-pub fn z3_check_unwrap(formula: Bool) -> bool {
-    let solver = Solver::new();
-    solver.assert(formula);
-    match solver.check() {
-        SatResult::Sat => true,
-        SatResult::Unsat => false,
-        SatResult::Unknown => {
-            panic!("Z3: unable to solve (unknown)");
-        }
-    }
-}
-
-/*
-    Utility for part 2
-    Check if p implies q - or if p implies NOT q.
-    Return: bool for if it forces q, bool for if it forces q.
-    Panic on UNKNOWN.
-*/
-pub fn z3_check_forces(p: Bool, q: Bool) -> (bool, bool) {
-    let case1 = !z3_check_unwrap(Bool::and(&[p.clone(), Bool::not(&q)]));
-    let case2 = !z3_check_unwrap(Bool::and(&[p, q]));
-    (case1, case2)
-}
-
 /*
     Part 1 solution
 */
@@ -165,6 +140,50 @@ pub fn solve_part1(commands: &[Command]) -> Val {
     Part 2 solution
 */
 
+/*
+    Utility for part 2
+    Check if p implies q - or if p implies NOT q.
+    Return: bool for if it forces q, bool for if it forces q.
+    Panic on UNKNOWN.
+*/
+
+// Custom struct for a solver pair:
+// true solver has asserted Q, false solver has asserted not Q
+pub struct SolverPair {
+    true_solver: Solver,
+    false_solver: Solver,
+}
+
+impl SolverPair {
+    fn new_for(constraint: Bool) -> Self {
+        let true_solver = Solver::new();
+        let false_solver = Solver::new();
+        false_solver.assert(Bool::not(&constraint));
+        true_solver.assert(constraint);
+        Self { true_solver, false_solver }
+    }
+}
+
+pub fn z3_check_unwrap(solver: &Solver, formula: Bool) -> bool {
+    solver.push();
+    solver.assert(formula);
+    let result = match solver.check() {
+        SatResult::Sat => true,
+        SatResult::Unsat => false,
+        SatResult::Unknown => {
+            panic!("Z3: unable to solve (unknown)");
+        }
+    };
+    solver.pop(1).expect("z3 pop failed");
+    result
+}
+
+pub fn z3_check_forces(solver: &SolverPair, p: Bool) -> (bool, bool) {
+    let case1 = !z3_check_unwrap(&solver.false_solver, p.clone()); // p && !q
+    let case2 = !z3_check_unwrap(&solver.true_solver, p); // p && q
+    (case1, case2)
+}
+
 pub const VAL_MIN: Val = i64::MIN;
 pub const VAL_MAX: Val = i64::MAX;
 
@@ -196,9 +215,10 @@ pub fn solve_commands_model_count(
     // TODO: calculate a more precise range, so we can report a better %
     // covered out of solution region only
     let (solution_min, solution_max) = if DEBUG_PROGRESS {
-        (-1_000_000_000_000_000, 1_000_000_000_000_000)
+        // (-1_000_000_000_000_000, 1_000_000_000_000_000)
         // TODO
         // find_solution_region()
+        (VAL_MIN, VAL_MAX)
     } else {
         (VAL_MIN, VAL_MAX)
     };
@@ -209,6 +229,9 @@ pub fn solve_commands_model_count(
 
     let mut intervals_to_check = VecDeque::new();
     intervals_to_check.push_back((solution_min, solution_max));
+
+    // We use a pair of solvers for true and false case
+    let solver = SolverPair::new_for(constraint);
 
     while let Some((a, b)) = intervals_to_check.pop_front() {
         if DEBUG_PROGRESS {
@@ -225,7 +248,7 @@ pub fn solve_commands_model_count(
         // Check if interval [a, b] forces the constraint (or its negation)
         // if forced, count interval, otherwise split into two sub-intervals
         let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
-        let (force_t, force_f) = z3_check_forces(interval, constraint.clone());
+        let (force_t, force_f) = z3_check_forces(&solver, interval);
         if force_t {
             debug_assert!(!force_f);
             num_solutions += range_len(a, b);
