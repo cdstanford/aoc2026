@@ -176,14 +176,19 @@ impl SolverPair {
     }
 
     fn pop_to_depth(&mut self, depth: u32) {
+        // println!("    SOLVER: setting depth {:?}", depth);
+
         debug_assert!(depth <= self.depth);
         if depth < self.depth {
             self.true_solver.pop(self.depth - depth).expect("solver failed");
             self.false_solver.pop(self.depth - depth).expect("solver failed");
+            self.depth = depth;
         }
     }
 
     fn push(&mut self, formula: Bool) {
+        // println!("    SOLVER: pushing {:?}", formula);
+
         self.true_solver.push();
         self.false_solver.push();
         self.true_solver.assert(formula.clone());
@@ -196,6 +201,12 @@ impl SolverPair {
         Panic on UNKNOWN.
     */
     fn check_forces(&self) -> (bool, bool) {
+        // println!(
+        //     "    SOLVER: checking with true assumptions {:?} false assumptions {:?}",
+        //     self.true_solver.get_assertions(),
+        //     self.true_solver.get_assertions(),
+        // );
+
         let implies_true = !z3_check_unwrap(&self.false_solver); // p && !q
         let implies_false = !z3_check_unwrap(&self.true_solver); // p && q
         (implies_true, implies_false)
@@ -229,21 +240,22 @@ pub fn solve_commands_model_count(
 
     // dbg!(solver.get_assertions());
 
+    let mut found_solutions: u128 = 0;
+
     // Progress tracking
     // TODO: calculate a more precise range, so we can report a better %
     // covered out of solution region only
     let (solution_min, solution_max) = if DEBUG_PROGRESS {
-        (-1_000_000_000_000_000, 1_000_000_000_000_000)
+        // (2020, 2030)
         // TODO
         // find_solution_region()
-        // (VAL_MIN, VAL_MAX)
+        (-100_000_000, 0)
     } else {
         (VAL_MIN, VAL_MAX)
     };
     let solution_space = range_len(solution_min, solution_max);
     let mut num_checked: u128 = 0;
-
-    let mut num_solutions: u128 = 0;
+    let mut found_intervals: u128 = 0;
 
     // Use our utility solver for true and false case
     let mut solver = SolverPair::new_for(constraint);
@@ -257,10 +269,13 @@ pub fn solve_commands_model_count(
     while let Some((depth, a, b)) = intervals_to_check.pop() {
         if DEBUG_PROGRESS {
             let progress = num_checked as f64 * 100.0 / solution_space as f64;
-            print!(
-                "Solved overall: {:.30}% | Pending: {} | Checking [{}, {}]",
+            println!(
+                "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Checking [{}, {}]",
                 progress,
                 intervals_to_check.len(),
+                depth,
+                found_solutions,
+                found_intervals,
                 a,
                 b
             );
@@ -277,17 +292,18 @@ pub fn solve_commands_model_count(
 
         if force_t {
             debug_assert!(!force_f);
-            num_solutions += range_len(a, b);
+            found_solutions += range_len(a, b);
 
             if DEBUG_PROGRESS {
-                println!(" ... full");
+                found_intervals += 1;
+                // println!(" ... full");
                 num_checked += range_len(a, b);
             }
 
             continue;
         } else if force_f {
             if DEBUG_PROGRESS {
-                println!(" ... empty");
+                // println!(" ... empty");
                 num_checked += range_len(a, b);
             }
 
@@ -295,7 +311,7 @@ pub fn solve_commands_model_count(
         }
 
         if DEBUG_PROGRESS {
-            println!(" ... indeterminate");
+            // println!(" ... indeterminate");
         }
 
         let mid = a.midpoint(b);
@@ -306,7 +322,7 @@ pub fn solve_commands_model_count(
         intervals_to_check.push((depth + 1, mid + 1, b));
     }
 
-    num_solutions
+    found_solutions
 }
 
 pub fn solve_part2(commands: &[Command]) -> u128 {
