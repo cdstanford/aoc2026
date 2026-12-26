@@ -221,126 +221,178 @@ pub fn range_len(a: Val, b: Val) -> u128 {
     ((b as i128) + 1 - (a as i128)) as u128
 }
 
+pub fn half_open_range_len(a: Val, b: Val) -> u128 {
+    debug_assert!(a <= b);
+    ((b as i128) - (a as i128)) as u128
+}
+
 pub const DEBUG_PROGRESS: bool = true;
 
-// Model counting version using interval binary search
+/*
+    Model counting version
+
+    === Complexity analysis ===
+
+    Interval binary search was O(I * log N) queries to Z3,
+    where I is the number of intervals and N is the size of solution space.
+    With I ~ 100K and N ~ 100T, this leads to intractability (about ~5 days at 0.1 s/query).
+
+    If we can do it in O(I) we get ~3 hours at 0.1 s/query. Not fast, but tractable by SMT standards
+    To do this we solve for the endpoints of the intervals, then add them up.
+
+    A third idea is to solve for all intervals simultaneously, this involves creating a large number of variables.
+*/
+
+// solve for: start
 pub fn solve_commands_model_count(
     commands: &[Command],
     start: Int,
     end: Int,
-    solve_for: Int,
 ) -> u128 {
-    let mut acc = start;
+    // Eval at acc1 and acc2, adjacent values
+    let mut acc1 = start.clone();
+    let mut acc2 = start.clone() + 1;
     for command in commands {
         // println!("{:?}", command);
-        acc = command.eval_z3(acc);
+        acc1 = command.eval_z3(acc1);
+        acc2 = command.eval_z3(acc2);
     }
 
-    let constraint = acc.eq(end);
+    let constraint1 = acc1.eq(end.clone());
+    let constraint2 = acc2.eq(end);
 
-    // dbg!(solver.get_assertions());
+    // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
 
-    let mut found_solutions: u128 = 0;
-
-    // Progress tracking
-    // TODO: calculate a more precise range, so we can report a better %
-    // covered out of solution region only
-    let (solution_min, solution_max) = if DEBUG_PROGRESS {
-        // (2020, 2030)
-        // TODO
-        // find_solution_region()
-        // (0, 1_000_000_000_000)
-        // TEMP: min/max found manually
-        // (-146_767_285_000_000, 152_542_772_000_000)
-        (VAL_MIN, VAL_MAX)
-    } else {
-        (VAL_MIN, VAL_MAX)
-    };
-    let solution_space = range_len(solution_min, solution_max);
-    let mut num_checked: u128 = 0;
-    let mut found_intervals: u128 = 0;
-    let mut z3_queries: u128 = 0;
-
-    // Use our utility solver for true and false case
-    let mut solver = SolverPair::new_for(constraint);
-
-    // DFS
-    // (Needs to be DFS for pushing/popping to depth to work correctly)
-    // (depth, start interval, end interval)
-    let mut intervals_to_check = Vec::new();
-    intervals_to_check.push((0, solution_min, solution_max));
-
-    while let Some((depth, a, b)) = intervals_to_check.pop() {
-        if DEBUG_PROGRESS {
-            let progress = num_checked as f64 * 100.0 / solution_space as f64;
-            println!(
-                "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Queries: {} | Checking [{}, {}]",
-                progress,
-                intervals_to_check.len(),
-                depth,
-                found_solutions,
-                found_intervals,
-                z3_queries,
-                a,
-                b
-            );
-        }
-
-        // Pop solvers if needed
-        solver.pop_to_depth(depth);
-
-        // Check if interval [a, b] forces the constraint (or its negation)
-        // if forced, count interval, otherwise split into two sub-intervals
-        let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
-        solver.push(interval);
-        let (force_t, force_f) = solver.check_forces();
-        if DEBUG_PROGRESS {
-            z3_queries += 1;
-        }
-
-        if force_t {
-            debug_assert!(!force_f);
-            found_solutions += range_len(a, b);
-
+    let solver = Solver::new();
+    solver.assert(constraint1.xor(constraint2));
+    println!("Enumerating solutions...");
+    let mut total = 0;
+    let mut solutions: Vec<_> = z3_enumerate_solutions(solver, &[start])
+        .map(|solution| {
+            debug_assert_eq!(solution.len(), 1);
             if DEBUG_PROGRESS {
-                found_intervals += 1;
-                // println!(" ... full");
-                num_checked += range_len(a, b);
+                total += 1;
+                println!(
+                    "Interval endpoint found: {} | Total: {}",
+                    solution[0], total
+                )
             }
+            solution[0]
+        })
+        .collect();
+    println!("Sorting...");
+    solutions.sort();
+    println!("Summing intervals...");
+    debug_assert_eq!(solutions.len() % 2, 0);
+    solutions
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&[a, b]| half_open_range_len(a, b))
+        .sum()
 
-            continue;
-        } else if force_f {
-            if DEBUG_PROGRESS {
-                // println!(" ... empty");
-                num_checked += range_len(a, b);
-            }
+    // // dbg!(solver.get_assertions());
 
-            continue;
-        }
+    // let mut found_solutions: u128 = 0;
 
-        if DEBUG_PROGRESS {
-            // println!(" ... indeterminate");
-        }
+    // // Progress tracking
+    // // TODO: calculate a more precise range, so we can report a better %
+    // // covered out of solution region only
+    // let (solution_min, solution_max) = if DEBUG_PROGRESS {
+    //     // (2020, 2030)
+    //     // TODO
+    //     // find_solution_region()
+    //     // (0, 1_000_000_000_000)
+    //     // TEMP: min/max found manually
+    //     (-146_767_285_000_000, 152_542_772_000_000)
+    //     // (VAL_MIN, VAL_MAX)
+    // } else {
+    //     (VAL_MIN, VAL_MAX)
+    // };
+    // let solution_space = range_len(solution_min, solution_max);
+    // let mut num_checked: u128 = 0;
+    // let mut found_intervals: u128 = 0;
+    // let mut z3_queries: u128 = 0;
 
-        let mut mid = a.midpoint(b);
-        if mid == b {
-            mid -= 1;
-        }
-        debug_assert!(a < b);
-        debug_assert!(a <= mid);
-        debug_assert!(mid < b);
-        intervals_to_check.push((depth + 1, a, mid));
-        intervals_to_check.push((depth + 1, mid + 1, b));
-    }
+    // // Use our utility solver for true and false case
+    // let mut solver = SolverPair::new_for(constraint);
 
-    found_solutions
+    // // DFS
+    // // (Needs to be DFS for pushing/popping to depth to work correctly)
+    // // (depth, start interval, end interval)
+    // let mut intervals_to_check = Vec::new();
+    // intervals_to_check.push((0, solution_min, solution_max));
+
+    // while let Some((depth, a, b)) = intervals_to_check.pop() {
+    //     if DEBUG_PROGRESS {
+    //         let progress = num_checked as f64 * 100.0 / solution_space as f64;
+    //         println!(
+    //             "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Queries: {} | Checking [{}, {}]",
+    //             progress,
+    //             intervals_to_check.len(),
+    //             depth,
+    //             found_solutions,
+    //             found_intervals,
+    //             z3_queries,
+    //             a,
+    //             b
+    //         );
+    //     }
+
+    //     // Pop solvers if needed
+    //     solver.pop_to_depth(depth);
+
+    //     // Check if interval [a, b] forces the constraint (or its negation)
+    //     // if forced, count interval, otherwise split into two sub-intervals
+    //     let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
+    //     solver.push(interval);
+    //     let (force_t, force_f) = solver.check_forces();
+    //     if DEBUG_PROGRESS {
+    //         z3_queries += 1;
+    //     }
+
+    //     if force_t {
+    //         debug_assert!(!force_f);
+    //         found_solutions += range_len(a, b);
+
+    //         if DEBUG_PROGRESS {
+    //             found_intervals += 1;
+    //             // println!(" ... full");
+    //             num_checked += range_len(a, b);
+    //         }
+
+    //         continue;
+    //     } else if force_f {
+    //         if DEBUG_PROGRESS {
+    //             // println!(" ... empty");
+    //             num_checked += range_len(a, b);
+    //         }
+
+    //         continue;
+    //     }
+
+    //     if DEBUG_PROGRESS {
+    //         // println!(" ... indeterminate");
+    //     }
+
+    //     let mut mid = a.midpoint(b);
+    //     if mid == b {
+    //         mid -= 1;
+    //     }
+    //     debug_assert!(a < b);
+    //     debug_assert!(a <= mid);
+    //     debug_assert!(mid < b);
+    //     intervals_to_check.push((depth + 1, a, mid));
+    //     intervals_to_check.push((depth + 1, mid + 1, b));
+    // }
+
+    // found_solutions
 }
 
 pub fn solve_part2(commands: &[Command]) -> u128 {
     let start = Int::new_const("acc");
     let end = Int::from_i64(2026);
-    let solve_for = start.clone();
-    solve_commands_model_count(commands, start, end, solve_for)
+    solve_commands_model_count(commands, start, end)
 }
 
 /*
