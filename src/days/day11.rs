@@ -249,6 +249,9 @@ pub fn solve_commands_model_count(
         // (2020, 2030)
         // TODO
         // find_solution_region()
+        // (0, 1_000_000_000_000)
+        // TEMP: min/max found manually
+        // (-146_767_285_000_000, 152_542_772_000_000)
         (VAL_MIN, VAL_MAX)
     } else {
         (VAL_MIN, VAL_MAX)
@@ -256,6 +259,7 @@ pub fn solve_commands_model_count(
     let solution_space = range_len(solution_min, solution_max);
     let mut num_checked: u128 = 0;
     let mut found_intervals: u128 = 0;
+    let mut z3_queries: u128 = 0;
 
     // Use our utility solver for true and false case
     let mut solver = SolverPair::new_for(constraint);
@@ -270,12 +274,13 @@ pub fn solve_commands_model_count(
         if DEBUG_PROGRESS {
             let progress = num_checked as f64 * 100.0 / solution_space as f64;
             println!(
-                "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Checking [{}, {}]",
+                "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Queries: {} | Checking [{}, {}]",
                 progress,
                 intervals_to_check.len(),
                 depth,
                 found_solutions,
                 found_intervals,
+                z3_queries,
                 a,
                 b
             );
@@ -289,6 +294,9 @@ pub fn solve_commands_model_count(
         let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
         solver.push(interval);
         let (force_t, force_f) = solver.check_forces();
+        if DEBUG_PROGRESS {
+            z3_queries += 1;
+        }
 
         if force_t {
             debug_assert!(!force_f);
