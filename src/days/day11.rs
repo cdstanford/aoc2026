@@ -6,7 +6,7 @@
     Parsing
 */
 
-use std::{collections::VecDeque, str::FromStr};
+use std::str::FromStr;
 
 type Val = i64;
 
@@ -86,7 +86,7 @@ pub fn z3_enumerate_solutions(
 ) -> impl Iterator<Item = Vec<Val>> {
     match solver.check() {
         SatResult::Sat => solver.solutions(vars, true).map(|solution| {
-            println!("solution found: {:?}", solution);
+            // println!("solution found: {:?}", solution);
 
             solution
                 .iter()
@@ -141,10 +141,10 @@ pub fn solve_part1(commands: &[Command]) -> Val {
 */
 
 /*
-    Utility for part 2
-    Check if p implies q - or if p implies NOT q.
-    Return: bool for if it forces q, bool for if it forces q.
-    Panic on UNKNOWN.
+    Utility solver for part 2
+
+    For a base constraint q, and an accumulation of constraints p, checks simultaneously
+    if p implies q - or if p implies NOT q.
 */
 
 // Custom struct for a solver pair:
@@ -152,6 +152,17 @@ pub fn solve_part1(commands: &[Command]) -> Val {
 pub struct SolverPair {
     true_solver: Solver,
     false_solver: Solver,
+    depth: u32,
+}
+
+pub fn z3_check_unwrap(solver: &Solver) -> bool {
+    match solver.check() {
+        SatResult::Sat => true,
+        SatResult::Unsat => false,
+        SatResult::Unknown => {
+            panic!("Z3: unable to solve (unknown)");
+        }
+    }
 }
 
 impl SolverPair {
@@ -160,28 +171,35 @@ impl SolverPair {
         let false_solver = Solver::new();
         false_solver.assert(Bool::not(&constraint));
         true_solver.assert(constraint);
-        Self { true_solver, false_solver }
+        let depth = 0;
+        Self { true_solver, false_solver, depth }
     }
-}
 
-pub fn z3_check_unwrap(solver: &Solver, formula: Bool) -> bool {
-    solver.push();
-    solver.assert(formula);
-    let result = match solver.check() {
-        SatResult::Sat => true,
-        SatResult::Unsat => false,
-        SatResult::Unknown => {
-            panic!("Z3: unable to solve (unknown)");
+    fn pop_to_depth(&mut self, depth: u32) {
+        debug_assert!(depth <= self.depth);
+        if depth < self.depth {
+            self.true_solver.pop(self.depth - depth).expect("solver failed");
+            self.false_solver.pop(self.depth - depth).expect("solver failed");
         }
-    };
-    solver.pop(1).expect("z3 pop failed");
-    result
-}
+    }
 
-pub fn z3_check_forces(solver: &SolverPair, p: Bool) -> (bool, bool) {
-    let case1 = !z3_check_unwrap(&solver.false_solver, p.clone()); // p && !q
-    let case2 = !z3_check_unwrap(&solver.true_solver, p); // p && q
-    (case1, case2)
+    fn push(&mut self, formula: Bool) {
+        self.true_solver.push();
+        self.false_solver.push();
+        self.true_solver.assert(formula.clone());
+        self.false_solver.assert(formula);
+        self.depth += 1;
+    }
+
+    /*
+        Return: bool for if p forces q, bool for if p forces not q.
+        Panic on UNKNOWN.
+    */
+    fn check_forces(&self) -> (bool, bool) {
+        let implies_true = !z3_check_unwrap(&self.false_solver); // p && !q
+        let implies_false = !z3_check_unwrap(&self.true_solver); // p && q
+        (implies_true, implies_false)
+    }
 }
 
 pub const VAL_MIN: Val = i64::MIN;
@@ -215,10 +233,10 @@ pub fn solve_commands_model_count(
     // TODO: calculate a more precise range, so we can report a better %
     // covered out of solution region only
     let (solution_min, solution_max) = if DEBUG_PROGRESS {
-        // (-1_000_000_000_000_000, 1_000_000_000_000_000)
+        (-1_000_000_000_000_000, 1_000_000_000_000_000)
         // TODO
         // find_solution_region()
-        (VAL_MIN, VAL_MAX)
+        // (VAL_MIN, VAL_MAX)
     } else {
         (VAL_MIN, VAL_MAX)
     };
@@ -227,13 +245,16 @@ pub fn solve_commands_model_count(
 
     let mut num_solutions: u128 = 0;
 
-    let mut intervals_to_check = VecDeque::new();
-    intervals_to_check.push_back((solution_min, solution_max));
+    // Use our utility solver for true and false case
+    let mut solver = SolverPair::new_for(constraint);
 
-    // We use a pair of solvers for true and false case
-    let solver = SolverPair::new_for(constraint);
+    // DFS
+    // (Needs to be DFS for pushing/popping to depth to work correctly)
+    // (depth, start interval, end interval)
+    let mut intervals_to_check = Vec::new();
+    intervals_to_check.push((0, solution_min, solution_max));
 
-    while let Some((a, b)) = intervals_to_check.pop_front() {
+    while let Some((depth, a, b)) = intervals_to_check.pop() {
         if DEBUG_PROGRESS {
             let progress = num_checked as f64 * 100.0 / solution_space as f64;
             print!(
@@ -245,10 +266,15 @@ pub fn solve_commands_model_count(
             );
         }
 
+        // Pop solvers if needed
+        solver.pop_to_depth(depth);
+
         // Check if interval [a, b] forces the constraint (or its negation)
         // if forced, count interval, otherwise split into two sub-intervals
         let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
-        let (force_t, force_f) = z3_check_forces(&solver, interval);
+        solver.push(interval);
+        let (force_t, force_f) = solver.check_forces();
+
         if force_t {
             debug_assert!(!force_f);
             num_solutions += range_len(a, b);
@@ -276,8 +302,8 @@ pub fn solve_commands_model_count(
         debug_assert!(a < b);
         debug_assert!(a <= mid);
         debug_assert!(mid < b);
-        intervals_to_check.push_back((a, mid));
-        intervals_to_check.push_back((mid + 1, b));
+        intervals_to_check.push((depth + 1, a, mid));
+        intervals_to_check.push((depth + 1, mid + 1, b));
     }
 
     num_solutions
