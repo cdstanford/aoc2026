@@ -6,7 +6,7 @@
     Parsing
 */
 
-use std::str::FromStr;
+use std::{collections::VecDeque, str::FromStr};
 
 type Val = i64;
 
@@ -173,6 +173,8 @@ pub fn range_len(a: Val, b: Val) -> u128 {
     ((b as i128) + 1 - (a as i128)) as u128
 }
 
+pub const DEBUG_PROGRESS: bool = true;
+
 // Model counting version using interval binary search
 pub fn solve_commands_model_count(
     commands: &[Command],
@@ -190,18 +192,29 @@ pub fn solve_commands_model_count(
 
     // dbg!(solver.get_assertions());
 
+    // Progress tracking
+    // TODO: calculate a more precise range, so we can report a better %
+    // covered out of solution region only
+    let (solution_min, solution_max) = if DEBUG_PROGRESS {
+        (-1_000_000_000_000_000, 1_000_000_000_000_000)
+        // TODO
+        // find_solution_region()
+    } else {
+        (VAL_MIN, VAL_MAX)
+    };
+    let solution_space = range_len(solution_min, solution_max);
+    let mut num_checked: u128 = 0;
+
     let mut num_solutions: u128 = 0;
 
-    // Progress tracking
-    let mut num_checked: u128 = 0;
-    let solution_space: u128 = range_len(VAL_MIN, VAL_MAX);
+    let mut intervals_to_check = VecDeque::new();
+    intervals_to_check.push_back((solution_min, solution_max));
 
-    let mut intervals_to_check = vec![(VAL_MIN, VAL_MAX)];
-    while let Some((a, b)) = intervals_to_check.pop() {
-        if cfg!(debug_assertions) {
+    while let Some((a, b)) = intervals_to_check.pop_front() {
+        if DEBUG_PROGRESS {
             let progress = num_checked as f64 * 100.0 / solution_space as f64;
             print!(
-                "Solved: {:.30}% | Pending: {} | Checking [{}, {}]",
+                "Solved overall: {:.30}% | Pending: {} | Checking [{}, {}]",
                 progress,
                 intervals_to_check.len(),
                 a,
@@ -217,14 +230,14 @@ pub fn solve_commands_model_count(
             debug_assert!(!force_f);
             num_solutions += range_len(a, b);
 
-            if cfg!(debug_assertions) {
+            if DEBUG_PROGRESS {
                 println!(" ... full");
                 num_checked += range_len(a, b);
             }
 
             continue;
         } else if force_f {
-            if cfg!(debug_assertions) {
+            if DEBUG_PROGRESS {
                 println!(" ... empty");
                 num_checked += range_len(a, b);
             }
@@ -232,7 +245,7 @@ pub fn solve_commands_model_count(
             continue;
         }
 
-        if cfg!(debug_assertions) {
+        if DEBUG_PROGRESS {
             println!(" ... indeterminate");
         }
 
@@ -240,8 +253,8 @@ pub fn solve_commands_model_count(
         debug_assert!(a < b);
         debug_assert!(a <= mid);
         debug_assert!(mid < b);
-        intervals_to_check.push((a, mid));
-        intervals_to_check.push((mid + 1, b));
+        intervals_to_check.push_back((a, mid));
+        intervals_to_check.push_back((mid + 1, b));
     }
 
     num_solutions
