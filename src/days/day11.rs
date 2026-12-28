@@ -13,7 +13,10 @@ use z3::{
     ast::{Bool, Int},
 };
 
-use std::str::FromStr;
+use std::{
+    io::{self, Write},
+    str::FromStr,
+};
 
 /*
     Z3 util
@@ -168,22 +171,25 @@ impl Command {
         solver.assert(constraint1.xor(constraint2));
 
         // print!(" Enumerating solutions...");
-        // let mut total = 0;
+        let mut total = 0;
         let solutions: Vec<_> = z3_enumerate_solutions(solver, &[acc_before])
             .map(|solution| {
                 debug_assert_eq!(solution.len(), 1);
-                // if DEBUG_PROGRESS {
-                //     total += 1;
-                //     println!(
-                //         "    ---> Interval endpoint found: {} | Total: {}",
-                //         solution[0], total
-                //     )
-                // }
+                if DEBUG_PROGRESS {
+                    total += 1;
+                    print!(
+                        "\r    ---> TOTAL: {} | Interval endpoint found: {}",
+                        total, solution[0]
+                    );
+                    io::stdout().flush().expect("flush failed");
+                }
                 solution[0]
             })
             .collect();
-
-        println!("    Found {} solutions. Sorting...", solutions.len());
+        if DEBUG_PROGRESS {
+            println!();
+            println!("    Found {} solutions. Sorting...", solutions.len());
+        }
 
         // Sort and collect intervals as new Z3 constraint
         SolutionSet::new(solutions)
