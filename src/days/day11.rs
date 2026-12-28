@@ -8,9 +8,74 @@
 
 use crate::util;
 
-use z3::{SatResult, Solver, ast::Int};
+use z3::{
+    SatResult, Solver,
+    ast::{Bool, Int},
+};
 
 use std::str::FromStr;
+
+/*
+    Z3 util
+*/
+
+pub fn z3_enumerate_solutions(
+    solver: Solver,
+    vars: &[Int],
+) -> impl Iterator<Item = Vec<Val>> {
+    let result = match solver.check() {
+        SatResult::Sat => Some(solver.solutions(vars, true).map(|solution| {
+            // println!("solution found: {:?}", solution);
+
+            solution
+                .iter()
+                .map(|x| Int::as_i64(x).expect("non-ground solution"))
+                .collect()
+        })),
+        SatResult::Unsat => {
+            // panic!("Z3: no solution found (unsat)");
+            None
+        }
+        SatResult::Unknown => {
+            panic!("Z3: no solution found (unknown)");
+        }
+    };
+    result.into_iter().flatten()
+}
+
+pub fn z3_get_solution(solver: Solver, vars: &[Int]) -> Option<Vec<Val>> {
+    match solver.check() {
+        SatResult::Sat => {
+            let solution = solver
+                .solutions(vars, true)
+                .next()
+                .expect("error: sat but no model");
+            let solution = solution
+                .iter()
+                .map(|x| Int::as_i64(x).expect("non-ground solution"))
+                .collect();
+            Some(solution)
+        }
+        SatResult::Unsat => None,
+        SatResult::Unknown => {
+            panic!("Z3: no solution found (unknown)");
+        }
+    }
+}
+
+pub fn z3_check_unwrap(solver: &Solver) -> bool {
+    match solver.check() {
+        SatResult::Sat => true,
+        SatResult::Unsat => false,
+        SatResult::Unknown => {
+            panic!("Z3: unable to solve (unknown)");
+        }
+    }
+}
+
+/*
+    Command abstraction
+*/
 
 type Val = i64;
 
@@ -58,80 +123,94 @@ impl FromStr for Command {
     }
 }
 
-/*
-    Z3 solution
-*/
-
 impl Command {
-    pub fn eval_z3(&self, acc: Int) -> Int {
+    pub fn eval_fwd_z3(&self, acc: Int) -> Int {
         match self {
             Self::Add(v) => acc + Int::from_i64(*v),
             Self::SubFrom(v) => Int::from_i64(*v) - acc,
             Self::IfGreater(v, comm) => {
-                let body = comm.eval_z3(acc.clone());
+                let body = comm.eval_fwd_z3(acc.clone());
                 acc.gt(*v).ite(&body, &acc)
             }
             Self::IfLess(v, comm) => {
-                let body = comm.eval_z3(acc.clone());
+                let body = comm.eval_fwd_z3(acc.clone());
                 acc.lt(*v).ite(&body, &acc)
             }
         }
     }
-}
 
-/*
-    Z3 util
-*/
+    // Calculate f^(-1)({S}), where S is given by constraints
+    // This can be done easily directly, below uses Z3 to solve for the
+    // interval set
+    pub fn eval_back_z3(&self, constraints: SolutionSet) -> SolutionSet {
+        let acc_before = Int::new_const("acc_before");
 
-pub fn z3_enumerate_solutions(
-    solver: Solver,
-    vars: &[Int],
-) -> impl Iterator<Item = Vec<Val>> {
-    match solver.check() {
-        SatResult::Sat => solver.solutions(vars, true).map(|solution| {
-            // println!("solution found: {:?}", solution);
+        // print!("    Asserting constraints...");
 
-            solution
-                .iter()
-                .map(|x| Int::as_i64(x).expect("non-ground solution"))
-                .collect()
-        }),
-        SatResult::Unsat => {
-            panic!("Z3: no solution found (unsat)");
-        }
-        SatResult::Unknown => {
-            panic!("Z3: no solution found (unknown)");
-        }
+        // Eval at acc1 and acc2, adjacent values
+        let mut acc1 = acc_before.clone();
+        let mut acc2 = acc_before.clone() + 1;
+        acc1 = self.eval_fwd_z3(acc1);
+        acc2 = self.eval_fwd_z3(acc2);
+
+        let constraint1 = constraints.eval_z3(acc1);
+        let constraint2 = constraints.eval_z3(acc2);
+
+        // println!("    Assertions: {}, {}", constraint1, constraint2);
+
+        // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
+        let solver = Solver::new();
+        solver.assert(constraint1.xor(constraint2));
+
+        // print!(" Enumerating solutions...");
+        // let mut total = 0;
+        let solutions: Vec<_> = z3_enumerate_solutions(solver, &[acc_before])
+            .map(|solution| {
+                debug_assert_eq!(solution.len(), 1);
+                // if DEBUG_PROGRESS {
+                //     total += 1;
+                //     println!(
+                //         "    ---> Interval endpoint found: {} | Total: {}",
+                //         solution[0], total
+                //     )
+                // }
+                solution[0]
+            })
+            .collect();
+
+        println!("    Found {} solutions. Sorting...", solutions.len());
+
+        // Sort and collect intervals as new Z3 constraint
+        SolutionSet::new(solutions)
     }
 }
 
-pub fn z3_get_solution(solver: Solver, vars: &[Int]) -> Option<Vec<Val>> {
-    match solver.check() {
-        SatResult::Sat => {
-            let solution = solver
-                .solutions(vars, true)
-                .next()
-                .expect("error: sat but no model");
-            let solution = solution
-                .iter()
-                .map(|x| Int::as_i64(x).expect("non-ground solution"))
-                .collect();
-            Some(solution)
-        }
-        SatResult::Unsat => None,
-        SatResult::Unknown => {
-            panic!("Z3: no solution found (unknown)");
-        }
-    }
+#[derive(Debug, Clone)]
+pub struct SolutionSet {
+    endpoints: Vec<Val>,
 }
 
-pub fn z3_check_unwrap(solver: &Solver) -> bool {
-    match solver.check() {
-        SatResult::Sat => true,
-        SatResult::Unsat => false,
-        SatResult::Unknown => {
-            panic!("Z3: unable to solve (unknown)");
-        }
+impl SolutionSet {
+    pub fn new(mut endpoints: Vec<Val>) -> Self {
+        debug_assert_eq!(endpoints.len() % 2, 0);
+        endpoints.sort();
+        Self { endpoints }
+    }
+
+    pub fn intervals(&self) -> impl Iterator<Item = &[Val; 2]> {
+        self.endpoints.as_chunks().0.iter()
+    }
+
+    pub fn eval_z3(&self, z3_var: Int) -> Bool {
+        let v: Vec<_> = self
+            .intervals()
+            .map(|&[a, b]| Bool::and(&[z3_var.gt(a), z3_var.le(b)]))
+            .collect();
+        Bool::or(&v)
+    }
+
+    pub fn count(&self) -> u128 {
+        self.intervals().map(|&[a, b]| half_open_range_len(a, b)).sum()
     }
 }
 
@@ -148,7 +227,7 @@ pub fn solve_commands(
     let mut acc = start;
     for command in commands {
         // println!("{:?}", command);
-        acc = command.eval_z3(acc);
+        acc = command.eval_fwd_z3(acc);
     }
 
     let solver = Solver::new();
@@ -279,80 +358,103 @@ pub const DEBUG_PROGRESS: bool = true;
     We don't know I up front, so still have to binary search to find I.
     This is O(log N) queries to Z3 of size
     O(I * S) each, where S is the input size.
+
+    5. Interval solving, one command at a time
+    Backwards eval the command, reduce to a set of intervals using Z3.
+    This is O(S * I) queries, but each hopefully simpler.
 */
 
 // solve for: start
 pub fn solve_part2(commands: &[Command]) -> u128 {
+    // ----- Approach #5 -----
+
+    let mut solution = SolutionSet::new(vec![2025, 2026]);
+    let mut total = 0;
+    for command in commands.iter().rev() {
+        if DEBUG_PROGRESS {
+            println!(
+                "{} of {} solved | Back evaluating: {:?}",
+                total,
+                commands.len(),
+                command
+            );
+            total += 1;
+        }
+        solution = command.eval_back_z3(solution)
+    }
+
+    solution.count()
+
     // Vars used for some approaches
     // let start = Int::new_const("acc");
     // let solve_for = Int::new_const("acc");
-    let end = Int::from_i64(2026);
+    // let end = Int::from_i64(2026);
 
     // ----- Approach #4 -----
     // Min and max interval to search for
     // (placeholders)
     // const MIN_I: usize = 0;
     // const MAX_I: usize = 1000;
-    const ENDPOINTS: usize = 10_000;
+    // const ENDPOINTS: usize = 10_000;
 
-    println!("Creating variables...");
+    // println!("Creating variables...");
 
-    let mut endpoints_a = Vec::new();
-    let mut endpoints_b = Vec::new();
-    let mut acc_a = Vec::new();
-    let mut acc_b = Vec::new();
-    for i in 0..ENDPOINTS {
-        endpoints_a.push(Int::fresh_const("a"));
-        endpoints_b.push(&endpoints_a[i] + 1);
-        acc_a.push(endpoints_a[i].clone());
-        acc_b.push(endpoints_b[i].clone());
-    }
+    // let mut endpoints_a = Vec::new();
+    // let mut endpoints_b = Vec::new();
+    // let mut acc_a = Vec::new();
+    // let mut acc_b = Vec::new();
+    // for i in 0..ENDPOINTS {
+    //     endpoints_a.push(Int::fresh_const("a"));
+    //     endpoints_b.push(&endpoints_a[i] + 1);
+    //     acc_a.push(endpoints_a[i].clone());
+    //     acc_b.push(endpoints_b[i].clone());
+    // }
 
-    println!("Evaluating commands...");
+    // println!("Evaluating commands...");
 
-    for command in commands {
-        // println!("{:?}", command);
-        for acc in acc_a.iter_mut() {
-            *acc = command.eval_z3(acc.clone());
-        }
-        for acc in acc_b.iter_mut() {
-            *acc = command.eval_z3(acc.clone());
-        }
-    }
+    // for command in commands {
+    //     // println!("{:?}", command);
+    //     for acc in acc_a.iter_mut() {
+    //         *acc = command.eval_fwd_z3(acc.clone());
+    //     }
+    //     for acc in acc_b.iter_mut() {
+    //         *acc = command.eval_fwd_z3(acc.clone());
+    //     }
+    // }
 
-    println!("Adding constraints...");
+    // println!("Adding constraints...");
 
-    let solver = Solver::new();
-    // Assert: All a, a + 1 are interval boundaries (left or right endpoints)
-    for (a, b) in acc_a.iter().zip(acc_b.iter()) {
-        let case_a = a.eq(&end);
-        let case_b = b.eq(&end);
-        solver.assert(case_a.xor(case_b));
-    }
-    // Assert: all a in increasing order
-    debug_assert!(!endpoints_a.is_empty());
-    for i in 0..(endpoints_a.len() - 1) {
-        solver.assert(endpoints_a[i].lt(&endpoints_a[i + 1]));
-    }
+    // let solver = Solver::new();
+    // // Assert: All a, a + 1 are interval boundaries (left or right endpoints)
+    // for (a, b) in acc_a.iter().zip(acc_b.iter()) {
+    //     let case_a = a.eq(&end);
+    //     let case_b = b.eq(&end);
+    //     solver.assert(case_a.xor(case_b));
+    // }
+    // // Assert: all a in increasing order
+    // debug_assert!(!endpoints_a.is_empty());
+    // for i in 0..(endpoints_a.len() - 1) {
+    //     solver.assert(endpoints_a[i].lt(&endpoints_a[i + 1]));
+    // }
 
-    println!("Solving...");
+    // println!("Solving...");
 
-    match z3_get_solution(solver, &endpoints_a) {
-        Some(v) => {
-            debug_assert_eq!(v.len(), ENDPOINTS);
-            debug_assert!(v.is_sorted());
-            debug_assert_eq!(v.len() % 2, 0);
-            v.as_chunks()
-                .0
-                .iter()
-                .map(|&[a, b]| half_open_range_len(a, b))
-                .sum()
-        }
-        None => {
-            println!("No solution found");
-            0
-        }
-    }
+    // match z3_get_solution(solver, &endpoints_a) {
+    //     Some(v) => {
+    //         debug_assert_eq!(v.len(), ENDPOINTS);
+    //         debug_assert!(v.is_sorted());
+    //         debug_assert_eq!(v.len() % 2, 0);
+    //         v.as_chunks()
+    //             .0
+    //             .iter()
+    //             .map(|&[a, b]| half_open_range_len(a, b))
+    //             .sum()
+    //     }
+    //     None => {
+    //         println!("No solution found");
+    //         0
+    //     }
+    // }
 
     // ----- Approach #3 -----
 
@@ -361,8 +463,8 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
     // let mut acc2 = start.clone() + 1;
     // for command in commands {
     //     // println!("{:?}", command);
-    //     acc1 = command.eval_z3(acc1);
-    //     acc2 = command.eval_z3(acc2);
+    //     acc1 = command.eval_fwd_z3(acc1);
+    //     acc2 = command.eval_fwd_z3(acc2);
     // }
 
     // let constraint1 = acc1.eq(end.clone());
