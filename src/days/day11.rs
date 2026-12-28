@@ -58,10 +58,7 @@ impl FromStr for Command {
     Z3 solution
 */
 
-use z3::{
-    SatResult, Solver,
-    ast::{Bool, Int},
-};
+use z3::{SatResult, Solver, ast::Int};
 
 impl Command {
     pub fn eval_z3(&self, acc: Int) -> Int {
@@ -79,6 +76,10 @@ impl Command {
         }
     }
 }
+
+/*
+    Z3 util
+*/
 
 pub fn z3_enumerate_solutions(
     solver: Solver,
@@ -98,6 +99,36 @@ pub fn z3_enumerate_solutions(
         }
         SatResult::Unknown => {
             panic!("Z3: no solution found (unknown)");
+        }
+    }
+}
+
+pub fn z3_get_solution(solver: Solver, vars: &[Int]) -> Option<Vec<Val>> {
+    match solver.check() {
+        SatResult::Sat => {
+            let solution = solver
+                .solutions(vars, true)
+                .next()
+                .expect("error: sat but no model");
+            let solution = solution
+                .iter()
+                .map(|x| Int::as_i64(x).expect("non-ground solution"))
+                .collect();
+            Some(solution)
+        }
+        SatResult::Unsat => None,
+        SatResult::Unknown => {
+            panic!("Z3: no solution found (unknown)");
+        }
+    }
+}
+
+pub fn z3_check_unwrap(solver: &Solver) -> bool {
+    match solver.check() {
+        SatResult::Sat => true,
+        SatResult::Unsat => false,
+        SatResult::Unknown => {
+            panic!("Z3: unable to solve (unknown)");
         }
     }
 }
@@ -147,74 +178,64 @@ pub fn solve_part1(commands: &[Command]) -> Val {
     if p implies q - or if p implies NOT q.
 */
 
-// Custom struct for a solver pair:
-// true solver has asserted Q, false solver has asserted not Q
-pub struct SolverPair {
-    true_solver: Solver,
-    false_solver: Solver,
-    depth: u32,
-}
+// // Custom struct for a solver pair:
+// // true solver has asserted Q, false solver has asserted not Q
+// pub struct SolverPair {
+//     true_solver: Solver,
+//     false_solver: Solver,
+//     depth: u32,
+// }
 
-pub fn z3_check_unwrap(solver: &Solver) -> bool {
-    match solver.check() {
-        SatResult::Sat => true,
-        SatResult::Unsat => false,
-        SatResult::Unknown => {
-            panic!("Z3: unable to solve (unknown)");
-        }
-    }
-}
+// impl SolverPair {
+//     fn new_for(constraint: Bool) -> Self {
+//         let true_solver = Solver::new();
+//         let false_solver = Solver::new();
+//         false_solver.assert(Bool::not(&constraint));
+//         true_solver.assert(constraint);
+//         let depth = 0;
+//         Self { true_solver, false_solver, depth }
+//     }
 
-impl SolverPair {
-    fn new_for(constraint: Bool) -> Self {
-        let true_solver = Solver::new();
-        let false_solver = Solver::new();
-        false_solver.assert(Bool::not(&constraint));
-        true_solver.assert(constraint);
-        let depth = 0;
-        Self { true_solver, false_solver, depth }
-    }
+//     fn pop_to_depth(&mut self, depth: u32) {
+//         // println!("    SOLVER: setting depth {:?}", depth);
 
-    fn pop_to_depth(&mut self, depth: u32) {
-        // println!("    SOLVER: setting depth {:?}", depth);
+//         debug_assert!(depth <= self.depth);
+//         if depth < self.depth {
+//             self.true_solver.pop(self.depth - depth).expect("solver failed");
+//             self.false_solver.pop(self.depth - depth).expect("solver failed");
+//             self.depth = depth;
+//         }
+//     }
 
-        debug_assert!(depth <= self.depth);
-        if depth < self.depth {
-            self.true_solver.pop(self.depth - depth).expect("solver failed");
-            self.false_solver.pop(self.depth - depth).expect("solver failed");
-            self.depth = depth;
-        }
-    }
+//     fn push(&mut self, formula: Bool) {
+//         // println!("    SOLVER: pushing {:?}", formula);
 
-    fn push(&mut self, formula: Bool) {
-        // println!("    SOLVER: pushing {:?}", formula);
+//         self.true_solver.push();
+//         self.false_solver.push();
+//         self.true_solver.assert(formula.clone());
+//         self.false_solver.assert(formula);
+//         self.depth += 1;
+//     }
 
-        self.true_solver.push();
-        self.false_solver.push();
-        self.true_solver.assert(formula.clone());
-        self.false_solver.assert(formula);
-        self.depth += 1;
-    }
+//     /*
+//         Return: bool for if p forces q, bool for if p forces not q.
+//         Panic on UNKNOWN.
+//     */
+//     fn check_forces(&self) -> (bool, bool) {
+//         // println!(
+//         //     "    SOLVER: checking with true assumptions {:?} false assumptions {:?}",
+//         //     self.true_solver.get_assertions(),
+//         //     self.true_solver.get_assertions(),
+//         // );
 
-    /*
-        Return: bool for if p forces q, bool for if p forces not q.
-        Panic on UNKNOWN.
-    */
-    fn check_forces(&self) -> (bool, bool) {
-        // println!(
-        //     "    SOLVER: checking with true assumptions {:?} false assumptions {:?}",
-        //     self.true_solver.get_assertions(),
-        //     self.true_solver.get_assertions(),
-        // );
+//         let implies_true = !z3_check_unwrap(&self.false_solver); // p && !q
+//         let implies_false = !z3_check_unwrap(&self.true_solver); // p && q
+//         (implies_true, implies_false)
+//     }
+// }
 
-        let implies_true = !z3_check_unwrap(&self.false_solver); // p && !q
-        let implies_false = !z3_check_unwrap(&self.true_solver); // p && q
-        (implies_true, implies_false)
-    }
-}
-
-pub const VAL_MIN: Val = i64::MIN;
-pub const VAL_MAX: Val = i64::MAX;
+// pub const VAL_MIN: Val = i64::MIN;
+// pub const VAL_MAX: Val = i64::MAX;
 
 pub fn range_len(a: Val, b: Val) -> u128 {
     debug_assert!(a <= b);
@@ -229,67 +250,153 @@ pub fn half_open_range_len(a: Val, b: Val) -> u128 {
 pub const DEBUG_PROGRESS: bool = true;
 
 /*
-    Model counting version
+    Model counting for part 2
 
     === Complexity analysis ===
 
-    Interval binary search was O(I * log N) queries to Z3,
+    Approaches:
+
+    1. Naive approach: query Z3 each time and count total models.
+    This is O(M) queries to Z3 where M is the size of the solution set.
+    With M ~ 100T, this is highly intractable.
+
+    2. Interval binary search:
+    This was
+    O(I * log N) queries to Z3,
     where I is the number of intervals and N is the size of solution space.
     With I ~ 100K and N ~ 100T, this leads to intractability (about ~5 days at 0.1 s/query).
 
-    If we can do it in O(I) we get ~3 hours at 0.1 s/query. Not fast, but tractable by SMT standards
-    To do this we solve for the endpoints of the intervals, then add them up.
+    3. Interval endpoint search
+    We solve for the endpoints of the intervals, then add them up.
+    This is O(I) queries to Z3, which would be about ~3 hours at 0.1 s/query.
+    Not fast, but relatively tractable by SMT standards.
 
-    A third idea is to solve for all intervals simultaneously, this involves creating a large number of variables.
+    4. Interval solving
+    Solve for all intervals simultaneously,
+    this involves creating a large number of variables.
+    We don't know I up front, so still have to binary search to find I.
+    This is O(log N) queries to Z3 of size
+    O(I * S) each, where S is the input size.
 */
 
 // solve for: start
-pub fn solve_commands_model_count(
-    commands: &[Command],
-    start: Int,
-    end: Int,
-) -> u128 {
-    // Eval at acc1 and acc2, adjacent values
-    let mut acc1 = start.clone();
-    let mut acc2 = start.clone() + 1;
-    for command in commands {
-        // println!("{:?}", command);
-        acc1 = command.eval_z3(acc1);
-        acc2 = command.eval_z3(acc2);
+pub fn solve_part2(commands: &[Command]) -> u128 {
+    // Vars used for some approaches
+    // let start = Int::new_const("acc");
+    // let solve_for = Int::new_const("acc");
+    let end = Int::from_i64(2026);
+
+    // ----- Approach #4 -----
+    // Min and max interval to search for
+    // (placeholders)
+    // const MIN_I: usize = 0;
+    // const MAX_I: usize = 1000;
+    const ENDPOINTS: usize = 38_000;
+
+    println!("Creating variables...");
+
+    let mut endpoints_a = Vec::new();
+    let mut endpoints_b = Vec::new();
+    let mut acc_a = Vec::new();
+    let mut acc_b = Vec::new();
+    for i in 0..ENDPOINTS {
+        endpoints_a.push(Int::fresh_const("a"));
+        endpoints_b.push(&endpoints_a[i] + 1);
+        acc_a.push(endpoints_a[i].clone());
+        acc_b.push(endpoints_b[i].clone());
     }
 
-    let constraint1 = acc1.eq(end.clone());
-    let constraint2 = acc2.eq(end);
+    println!("Evaluating commands...");
 
-    // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
+    for command in commands {
+        // println!("{:?}", command);
+        for acc in acc_a.iter_mut() {
+            *acc = command.eval_z3(acc.clone());
+        }
+        for acc in acc_b.iter_mut() {
+            *acc = command.eval_z3(acc.clone());
+        }
+    }
+
+    println!("Adding constraints...");
 
     let solver = Solver::new();
-    solver.assert(constraint1.xor(constraint2));
-    println!("Enumerating solutions...");
-    let mut total = 0;
-    let mut solutions: Vec<_> = z3_enumerate_solutions(solver, &[start])
-        .map(|solution| {
-            debug_assert_eq!(solution.len(), 1);
-            if DEBUG_PROGRESS {
-                total += 1;
-                println!(
-                    "Interval endpoint found: {} | Total: {}",
-                    solution[0], total
-                )
-            }
-            solution[0]
-        })
-        .collect();
-    println!("Sorting...");
-    solutions.sort();
-    println!("Summing intervals...");
-    debug_assert_eq!(solutions.len() % 2, 0);
-    solutions
-        .as_chunks()
-        .0
-        .iter()
-        .map(|&[a, b]| half_open_range_len(a, b))
-        .sum()
+    // Assert: All a, a + 1 are interval boundaries (left or right endpoints)
+    for (a, b) in acc_a.iter().zip(acc_b.iter()) {
+        let case_a = a.eq(&end);
+        let case_b = b.eq(&end);
+        solver.assert(case_a.xor(case_b));
+    }
+    // Assert: all a in increasing order
+    debug_assert!(!endpoints_a.is_empty());
+    for i in 0..(endpoints_a.len() - 1) {
+        solver.assert(endpoints_a[i].lt(&endpoints_a[i + 1]));
+    }
+
+    println!("Solving...");
+
+    match z3_get_solution(solver, &endpoints_a) {
+        Some(v) => {
+            debug_assert_eq!(v.len(), ENDPOINTS);
+            debug_assert!(v.is_sorted());
+            debug_assert_eq!(v.len() % 2, 0);
+            v.as_chunks()
+                .0
+                .iter()
+                .map(|&[a, b]| half_open_range_len(a, b))
+                .sum()
+        }
+        None => {
+            println!("No solution found");
+            0
+        }
+    }
+
+    // ----- Approach #3 -----
+
+    // // Eval at acc1 and acc2, adjacent values
+    // let mut acc1 = start.clone();
+    // let mut acc2 = start.clone() + 1;
+    // for command in commands {
+    //     // println!("{:?}", command);
+    //     acc1 = command.eval_z3(acc1);
+    //     acc2 = command.eval_z3(acc2);
+    // }
+
+    // let constraint1 = acc1.eq(end.clone());
+    // let constraint2 = acc2.eq(end);
+
+    // // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
+
+    // let solver = Solver::new();
+    // solver.assert(constraint1.xor(constraint2));
+    // println!("Enumerating solutions...");
+    // let mut total = 0;
+    // let mut solutions: Vec<_> = z3_enumerate_solutions(solver, &[start])
+    //     .map(|solution| {
+    //         debug_assert_eq!(solution.len(), 1);
+    //         if DEBUG_PROGRESS {
+    //             total += 1;
+    //             println!(
+    //                 "Interval endpoint found: {} | Total: {}",
+    //                 solution[0], total
+    //             )
+    //         }
+    //         solution[0]
+    //     })
+    //     .collect();
+    // println!("Sorting...");
+    // solutions.sort();
+    // println!("Summing intervals...");
+    // debug_assert_eq!(solutions.len() % 2, 0);
+    // solutions
+    //     .as_chunks()
+    //     .0
+    //     .iter()
+    //     .map(|&[a, b]| half_open_range_len(a, b))
+    //     .sum()
+
+    // ----- Approach #2 -----
 
     // // dbg!(solver.get_assertions());
 
@@ -387,12 +494,6 @@ pub fn solve_commands_model_count(
     // }
 
     // found_solutions
-}
-
-pub fn solve_part2(commands: &[Command]) -> u128 {
-    let start = Int::new_const("acc");
-    let end = Int::from_i64(2026);
-    solve_commands_model_count(commands, start, end)
 }
 
 /*
