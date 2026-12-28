@@ -13,10 +13,14 @@ use z3::{
     ast::{Bool, Int},
 };
 
+use core::fmt;
 use std::{
+    fmt::Display,
     io::{self, Write},
     str::FromStr,
 };
+
+pub const DEBUG_PROGRESS: bool = true;
 
 /*
     Z3 util
@@ -77,6 +81,15 @@ pub fn z3_check_unwrap(solver: &Solver) -> bool {
 }
 
 /*
+    Misc. util
+*/
+
+fn half_open_range_len(a: Val, b: Val) -> u128 {
+    debug_assert!(a <= b);
+    ((b as i128) - (a as i128)) as u128
+}
+
+/*
     Command abstraction
 */
 
@@ -127,6 +140,44 @@ impl FromStr for Command {
 }
 
 impl Command {
+    pub fn eval_fwd(&self, acc: Val) -> Val {
+        match self {
+            Self::Add(v) => acc + v,
+            Self::SubFrom(v) => v - acc,
+            Self::IfGreater(v, comm) => {
+                if acc > *v {
+                    comm.eval_fwd(acc)
+                } else {
+                    acc
+                }
+            }
+            Self::IfLess(v, comm) => {
+                if acc < *v {
+                    comm.eval_fwd(acc)
+                } else {
+                    acc
+                }
+            }
+        }
+    }
+
+    pub fn eval_back(&self, s: SolutionSet) -> SolutionSet {
+        match self {
+            Self::Add(v) => s.shift_by(-v),
+            Self::SubFrom(v) => s.negate().shift_by(*v),
+            Self::IfGreater(v, comm) => {
+                let s_left = s.clone().truncate_left(*v);
+                let s_right = comm.eval_back(s).truncate_right(v + 1);
+                s_left.union(s_right)
+            }
+            Self::IfLess(v, comm) => {
+                let s_left = comm.eval_back(s.clone()).truncate_left(v - 1);
+                let s_right = s.truncate_right(*v);
+                s_left.union(s_right)
+            }
+        }
+    }
+
     pub fn eval_fwd_z3(&self, acc: Int) -> Int {
         match self {
             Self::Add(v) => acc + Int::from_i64(*v),
@@ -196,17 +247,140 @@ impl Command {
     }
 }
 
+/*
+    Solution set abstraction
+*/
+
 #[derive(Debug, Clone)]
 pub struct SolutionSet {
     endpoints: Vec<Val>,
 }
 
 impl SolutionSet {
+    /*
+        Constructors
+    */
+
     pub fn new(mut endpoints: Vec<Val>) -> Self {
         debug_assert_eq!(endpoints.len() % 2, 0);
         endpoints.sort();
         Self { endpoints }
     }
+
+    pub fn new_singleton(v: Val) -> Self {
+        Self::new(vec![v - 1, v])
+    }
+
+    /*
+        Operations supported
+    */
+
+    // map x -> x + v
+    pub fn shift_by(self, v: Val) -> Self {
+        let endpoints = self.endpoints.into_iter().map(|x| x + v).collect();
+        Self { endpoints }
+    }
+
+    // map x -> -x
+    pub fn negate(self) -> Self {
+        let endpoints =
+            self.endpoints.into_iter().rev().map(|x| -(x + 1)).collect();
+        Self { endpoints }
+    }
+
+    // truncate to <= v
+    pub fn truncate_left(self, v: Val) -> Self {
+        let mut endpoints = self.endpoints;
+        let mut i = 0;
+        while i < endpoints.len() && endpoints[i] < v {
+            // endpoint v[i] is included
+            // check endpoint v[i + 1]
+            if endpoints[i + 1] > v {
+                endpoints[i + 1] = v;
+                endpoints.truncate(i + 2);
+                return Self { endpoints };
+            }
+
+            i += 2;
+        }
+
+        // i = endpoints.len() or endpoints[i] is out of range
+        endpoints.truncate(i);
+        Self { endpoints }
+    }
+
+    // truncate to >= v
+    pub fn truncate_right(self, v: Val) -> Self {
+        let mut endpoints = self.endpoints;
+        let mut i = endpoints.len();
+        while i > 0 && endpoints[i - 1] >= v {
+            // endpoint v[i - 1] is included
+            // check endpoint v[i - 2]
+            if endpoints[i - 2] < v - 1 {
+                endpoints[i - 2] = v - 1;
+                // memory allocation :-(
+                endpoints = endpoints.split_off(i - 2);
+                return Self { endpoints };
+            }
+
+            i -= 2;
+        }
+
+        // i = 0 or endpoints[i - 1] is out of range
+        if i > 0 {
+            endpoints = endpoints.split_off(i);
+        }
+        Self { endpoints }
+    }
+
+    // union
+    pub fn union(self, other: Self) -> Self {
+        let mut endpoints = Vec::new();
+        let mut endpoints1 = self.endpoints.into_iter().peekable();
+        let mut endpoints2 = other.endpoints.into_iter().peekable();
+
+        let mut pending_a = None;
+        let mut pending_b = None;
+        while let Some(a1) = endpoints1.peek()
+            && let Some(a2) = endpoints2.peek()
+        {
+            // reorder so that a1 is before a2
+            if a1 > a2 {
+                std::mem::swap(&mut endpoints1, &mut endpoints2);
+            }
+            let a1 = endpoints1.next().unwrap();
+            let b1 = endpoints1.next().unwrap();
+
+            // if exists a pending interval
+            // check and update it if the current interval overlaps
+            if let Some(a) = pending_a {
+                let b = pending_b.unwrap();
+                if b < a1 {
+                    // a < b < a1 < b1
+                    // pending interval can be closed
+                    endpoints.push(a);
+                    endpoints.push(b);
+                    pending_a = Some(a1);
+                    pending_b = Some(b1);
+                } else {
+                    // a <= a1 <= b
+                    // intervals can be unioned:
+                    // update pending interval to max of b and b1
+                    pending_b = Some(std::cmp::max(b, b1));
+                }
+            } else {
+                // else - set to pending
+                debug_assert!(pending_b.is_none());
+                pending_a = Some(a1);
+                pending_b = Some(b1);
+            }
+        }
+        Self { endpoints }
+    }
+
+    /*
+        Iterator and evaluation
+    */
 
     pub fn intervals(&self) -> impl Iterator<Item = &[Val; 2]> {
         self.endpoints.as_chunks().0.iter()
@@ -225,16 +399,31 @@ impl SolutionSet {
     }
 }
 
+impl Display for SolutionSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut iter = self.endpoints.iter();
+        let mut first = true;
+        while let Some(a) = iter.next() {
+            if !first {
+                write!(f, " U ")?;
+            }
+            first = true;
+            let b = iter.next().unwrap();
+            write!(f, "({},{}]", a, b)?;
+        }
+        Ok(())
+    }
+}
+
 /*
     Part 1 solution
 */
 
-pub fn solve_commands(
-    commands: &[Command],
-    start: Int,
-    end: Int,
-    solve_for: &[Int],
-) -> impl Iterator<Item = Val> {
+pub fn solve_part1_z3(commands: &[Command]) -> Val {
+    let start = Int::from_i64(2026);
+    let end = Int::new_const("acc_final");
+    let solve_for = vec![end.clone()];
+
     let mut acc = start;
     for command in commands {
         // println!("{:?}", command);
@@ -244,19 +433,23 @@ pub fn solve_commands(
     let solver = Solver::new();
     solver.assert(acc.eq(end));
 
-    // dbg!(solver.get_assertions());
-
-    z3_enumerate_solutions(solver, solve_for).map(|solution| {
-        debug_assert_eq!(solution.len(), 1);
-        solution[0]
-    })
+    z3_enumerate_solutions(solver, &solve_for)
+        .map(|solution| {
+            debug_assert_eq!(solution.len(), 1);
+            solution[0]
+        })
+        .next()
+        .unwrap()
 }
 
 pub fn solve_part1(commands: &[Command]) -> Val {
-    let start = Int::from_i64(2026);
-    let end = Int::new_const("acc_final");
-    let solve_for = vec![end.clone()];
-    solve_commands(commands, start, end, &solve_for).next().unwrap()
+    let mut acc = 2026;
+    for command in commands {
+        // println!("{:?}", command);
+        acc = command.eval_fwd(acc);
+    }
+
+    acc
 }
 
 /*
@@ -326,21 +519,6 @@ pub fn solve_part1(commands: &[Command]) -> Val {
 //     }
 // }
 
-// pub const VAL_MIN: Val = i64::MIN;
-// pub const VAL_MAX: Val = i64::MAX;
-
-pub fn range_len(a: Val, b: Val) -> u128 {
-    debug_assert!(a <= b);
-    ((b as i128) + 1 - (a as i128)) as u128
-}
-
-pub fn half_open_range_len(a: Val, b: Val) -> u128 {
-    debug_assert!(a <= b);
-    ((b as i128) - (a as i128)) as u128
-}
-
-pub const DEBUG_PROGRESS: bool = true;
-
 /*
     Model counting for part 2
 
@@ -376,10 +554,10 @@ pub const DEBUG_PROGRESS: bool = true;
 */
 
 // solve for: start
-pub fn solve_part2(commands: &[Command]) -> u128 {
+pub fn solve_part2_z3(commands: &[Command]) -> u128 {
     // ----- Approach #5 -----
 
-    let mut solution = SolutionSet::new(vec![2025, 2026]);
+    let mut solution = SolutionSet::new_singleton(2026);
     let mut total = 0;
     const CHUNK_SIZE: usize = 10;
     for command_list in commands.chunks(CHUNK_SIZE).rev() {
@@ -391,226 +569,248 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
                 command_list
             );
             total += CHUNK_SIZE;
+            // println!("Solution set: {}", solution);
         }
         solution = Command::eval_back_z3_list(command_list, solution)
     }
 
     solution.count()
-
-    // Vars used for some approaches
-    // let start = Int::new_const("acc");
-    // let solve_for = Int::new_const("acc");
-    // let end = Int::from_i64(2026);
-
-    // ----- Approach #4 -----
-    // Min and max interval to search for
-    // (placeholders)
-    // const MIN_I: usize = 0;
-    // const MAX_I: usize = 1000;
-    // const ENDPOINTS: usize = 10_000;
-
-    // println!("Creating variables...");
-
-    // let mut endpoints_a = Vec::new();
-    // let mut endpoints_b = Vec::new();
-    // let mut acc_a = Vec::new();
-    // let mut acc_b = Vec::new();
-    // for i in 0..ENDPOINTS {
-    //     endpoints_a.push(Int::fresh_const("a"));
-    //     endpoints_b.push(&endpoints_a[i] + 1);
-    //     acc_a.push(endpoints_a[i].clone());
-    //     acc_b.push(endpoints_b[i].clone());
-    // }
-
-    // println!("Evaluating commands...");
-
-    // for command in commands {
-    //     // println!("{:?}", command);
-    //     for acc in acc_a.iter_mut() {
-    //         *acc = command.eval_fwd_z3(acc.clone());
-    //     }
-    //     for acc in acc_b.iter_mut() {
-    //         *acc = command.eval_fwd_z3(acc.clone());
-    //     }
-    // }
-
-    // println!("Adding constraints...");
-
-    // let solver = Solver::new();
-    // // Assert: All a, a + 1 are interval boundaries (left or right endpoints)
-    // for (a, b) in acc_a.iter().zip(acc_b.iter()) {
-    //     let case_a = a.eq(&end);
-    //     let case_b = b.eq(&end);
-    //     solver.assert(case_a.xor(case_b));
-    // }
-    // // Assert: all a in increasing order
-    // debug_assert!(!endpoints_a.is_empty());
-    // for i in 0..(endpoints_a.len() - 1) {
-    //     solver.assert(endpoints_a[i].lt(&endpoints_a[i + 1]));
-    // }
-
-    // println!("Solving...");
-
-    // match z3_get_solution(solver, &endpoints_a) {
-    //     Some(v) => {
-    //         debug_assert_eq!(v.len(), ENDPOINTS);
-    //         debug_assert!(v.is_sorted());
-    //         debug_assert_eq!(v.len() % 2, 0);
-    //         v.as_chunks()
-    //             .0
-    //             .iter()
-    //             .map(|&[a, b]| half_open_range_len(a, b))
-    //             .sum()
-    //     }
-    //     None => {
-    //         println!("No solution found");
-    //         0
-    //     }
-    // }
-
-    // ----- Approach #3 -----
-
-    // // Eval at acc1 and acc2, adjacent values
-    // let mut acc1 = start.clone();
-    // let mut acc2 = start.clone() + 1;
-    // for command in commands {
-    //     // println!("{:?}", command);
-    //     acc1 = command.eval_fwd_z3(acc1);
-    //     acc2 = command.eval_fwd_z3(acc2);
-    // }
-
-    // let constraint1 = acc1.eq(end.clone());
-    // let constraint2 = acc2.eq(end);
-
-    // // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
-
-    // let solver = Solver::new();
-    // solver.assert(constraint1.xor(constraint2));
-    // println!("Enumerating solutions...");
-    // let mut total = 0;
-    // let mut solutions: Vec<_> = z3_enumerate_solutions(solver, &[start])
-    //     .map(|solution| {
-    //         debug_assert_eq!(solution.len(), 1);
-    //         if DEBUG_PROGRESS {
-    //             total += 1;
-    //             println!(
-    //                 "Interval endpoint found: {} | Total: {}",
-    //                 solution[0], total
-    //             )
-    //         }
-    //         solution[0]
-    //     })
-    //     .collect();
-    // println!("Sorting...");
-    // solutions.sort();
-    // println!("Summing intervals...");
-    // debug_assert_eq!(solutions.len() % 2, 0);
-    // solutions
-    //     .as_chunks()
-    //     .0
-    //     .iter()
-    //     .map(|&[a, b]| half_open_range_len(a, b))
-    //     .sum()
-
-    // ----- Approach #2 -----
-
-    // // dbg!(solver.get_assertions());
-
-    // let mut found_solutions: u128 = 0;
-
-    // // Progress tracking
-    // // TODO: calculate a more precise range, so we can report a better %
-    // // covered out of solution region only
-    // let (solution_min, solution_max) = if DEBUG_PROGRESS {
-    //     // (2020, 2030)
-    //     // TODO
-    //     // find_solution_region()
-    //     // (0, 1_000_000_000_000)
-    //     // TEMP: min/max found manually
-    //     (-146_767_285_000_000, 152_542_772_000_000)
-    //     // (VAL_MIN, VAL_MAX)
-    // } else {
-    //     (VAL_MIN, VAL_MAX)
-    // };
-    // let solution_space = range_len(solution_min, solution_max);
-    // let mut num_checked: u128 = 0;
-    // let mut found_intervals: u128 = 0;
-    // let mut z3_queries: u128 = 0;
-
-    // // Use our utility solver for true and false case
-    // let mut solver = SolverPair::new_for(constraint);
-
-    // // DFS
-    // // (Needs to be DFS for pushing/popping to depth to work correctly)
-    // // (depth, start interval, end interval)
-    // let mut intervals_to_check = Vec::new();
-    // intervals_to_check.push((0, solution_min, solution_max));
-
-    // while let Some((depth, a, b)) = intervals_to_check.pop() {
-    //     if DEBUG_PROGRESS {
-    //         let progress = num_checked as f64 * 100.0 / solution_space as f64;
-    //         println!(
-    //             "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Queries: {} | Checking [{}, {}]",
-    //             progress,
-    //             intervals_to_check.len(),
-    //             depth,
-    //             found_solutions,
-    //             found_intervals,
-    //             z3_queries,
-    //             a,
-    //             b
-    //         );
-    //     }
-
-    //     // Pop solvers if needed
-    //     solver.pop_to_depth(depth);
-
-    //     // Check if interval [a, b] forces the constraint (or its negation)
-    //     // if forced, count interval, otherwise split into two sub-intervals
-    //     let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
-    //     solver.push(interval);
-    //     let (force_t, force_f) = solver.check_forces();
-    //     if DEBUG_PROGRESS {
-    //         z3_queries += 1;
-    //     }
-
-    //     if force_t {
-    //         debug_assert!(!force_f);
-    //         found_solutions += range_len(a, b);
-
-    //         if DEBUG_PROGRESS {
-    //             found_intervals += 1;
-    //             // println!(" ... full");
-    //             num_checked += range_len(a, b);
-    //         }
-
-    //         continue;
-    //     } else if force_f {
-    //         if DEBUG_PROGRESS {
-    //             // println!(" ... empty");
-    //             num_checked += range_len(a, b);
-    //         }
-
-    //         continue;
-    //     }
-
-    //     if DEBUG_PROGRESS {
-    //         // println!(" ... indeterminate");
-    //     }
-
-    //     let mut mid = a.midpoint(b);
-    //     if mid == b {
-    //         mid -= 1;
-    //     }
-    //     debug_assert!(a < b);
-    //     debug_assert!(a <= mid);
-    //     debug_assert!(mid < b);
-    //     intervals_to_check.push((depth + 1, a, mid));
-    //     intervals_to_check.push((depth + 1, mid + 1, b));
-    // }
-
-    // found_solutions
 }
+
+pub fn solve_part2(commands: &[Command]) -> u128 {
+    let mut solution = SolutionSet::new_singleton(2026);
+    let mut total = 0;
+    for command in commands.iter().rev() {
+        if DEBUG_PROGRESS {
+            println!(
+                "{} of {} solved | Back evaluating: {:?}",
+                total,
+                commands.len(),
+                command
+            );
+            println!("Solution set: {}", solution);
+            total += 1;
+        }
+        solution = Command::eval_back(command, solution)
+    }
+
+    solution.count()
+}
+
+// Vars used for some approaches
+// let start = Int::new_const("acc");
+// let solve_for = Int::new_const("acc");
+// let end = Int::from_i64(2026);
+
+// ----- Approach #4 -----
+// Min and max interval to search for
+// (placeholders)
+// const MIN_I: usize = 0;
+// const MAX_I: usize = 1000;
+// const ENDPOINTS: usize = 10_000;
+
+// println!("Creating variables...");
+
+// let mut endpoints_a = Vec::new();
+// let mut endpoints_b = Vec::new();
+// let mut acc_a = Vec::new();
+// let mut acc_b = Vec::new();
+// for i in 0..ENDPOINTS {
+//     endpoints_a.push(Int::fresh_const("a"));
+//     endpoints_b.push(&endpoints_a[i] + 1);
+//     acc_a.push(endpoints_a[i].clone());
+//     acc_b.push(endpoints_b[i].clone());
+// }
+
+// println!("Evaluating commands...");
+
+// for command in commands {
+//     // println!("{:?}", command);
+//     for acc in acc_a.iter_mut() {
+//         *acc = command.eval_fwd_z3(acc.clone());
+//     }
+//     for acc in acc_b.iter_mut() {
+//         *acc = command.eval_fwd_z3(acc.clone());
+//     }
+// }
+
+// println!("Adding constraints...");
+
+// let solver = Solver::new();
+// // Assert: All a, a + 1 are interval boundaries (left or right endpoints)
+// for (a, b) in acc_a.iter().zip(acc_b.iter()) {
+//     let case_a = a.eq(&end);
+//     let case_b = b.eq(&end);
+//     solver.assert(case_a.xor(case_b));
+// }
+// // Assert: all a in increasing order
+// debug_assert!(!endpoints_a.is_empty());
+// for i in 0..(endpoints_a.len() - 1) {
+//     solver.assert(endpoints_a[i].lt(&endpoints_a[i + 1]));
+// }
+
+// println!("Solving...");
+
+// match z3_get_solution(solver, &endpoints_a) {
+//     Some(v) => {
+//         debug_assert_eq!(v.len(), ENDPOINTS);
+//         debug_assert!(v.is_sorted());
+//         debug_assert_eq!(v.len() % 2, 0);
+//         v.as_chunks()
+//             .0
+//             .iter()
+//             .map(|&[a, b]| half_open_range_len(a, b))
+//             .sum()
+//     }
+//     None => {
+//         println!("No solution found");
+//         0
+//     }
+// }
+
+// ----- Approach #3 -----
+
+// // Eval at acc1 and acc2, adjacent values
+// let mut acc1 = start.clone();
+// let mut acc2 = start.clone() + 1;
+// for command in commands {
+//     // println!("{:?}", command);
+//     acc1 = command.eval_fwd_z3(acc1);
+//     acc2 = command.eval_fwd_z3(acc2);
+// }
+
+// let constraint1 = acc1.eq(end.clone());
+// let constraint2 = acc2.eq(end);
+
+// // Solve for constraint1 && !constraint2, or !constraint1 && constraint2, to find endpoints.
+
+// let solver = Solver::new();
+// solver.assert(constraint1.xor(constraint2));
+// println!("Enumerating solutions...");
+// let mut total = 0;
+// let mut solutions: Vec<_> = z3_enumerate_solutions(solver, &[start])
+//     .map(|solution| {
+//         debug_assert_eq!(solution.len(), 1);
+//         if DEBUG_PROGRESS {
+//             total += 1;
+//             println!(
+//                 "Interval endpoint found: {} | Total: {}",
+//                 solution[0], total
+//             )
+//         }
+//         solution[0]
+//     })
+//     .collect();
+// println!("Sorting...");
+// solutions.sort();
+// println!("Summing intervals...");
+// debug_assert_eq!(solutions.len() % 2, 0);
+// solutions
+//     .as_chunks()
+//     .0
+//     .iter()
+//     .map(|&[a, b]| half_open_range_len(a, b))
+//     .sum()
+
+// ----- Approach #2 -----
+
+// // dbg!(solver.get_assertions());
+
+// let mut found_solutions: u128 = 0;
+
+// // Progress tracking
+// // TODO: calculate a more precise range, so we can report a better %
+// // covered out of solution region only
+// let (solution_min, solution_max) = if DEBUG_PROGRESS {
+//     // (2020, 2030)
+//     // TODO
+//     // find_solution_region()
+//     // (0, 1_000_000_000_000)
+//     // TEMP: min/max found manually
+//     (-146_767_285_000_000, 152_542_772_000_000)
+//     // (VAL_MIN, VAL_MAX)
+// } else {
+//     (VAL_MIN, VAL_MAX)
+// };
+// let solution_space = range_len(solution_min, solution_max);
+// let mut num_checked: u128 = 0;
+// let mut found_intervals: u128 = 0;
+// let mut z3_queries: u128 = 0;
+
+// // Use our utility solver for true and false case
+// let mut solver = SolverPair::new_for(constraint);
+
+// // DFS
+// // (Needs to be DFS for pushing/popping to depth to work correctly)
+// // (depth, start interval, end interval)
+// let mut intervals_to_check = Vec::new();
+// intervals_to_check.push((0, solution_min, solution_max));
+
+// while let Some((depth, a, b)) = intervals_to_check.pop() {
+//     if DEBUG_PROGRESS {
+//         let progress = num_checked as f64 * 100.0 / solution_space as f64;
+//         println!(
+//             "Solved overall: {:.30}% | Pending: {} | Depth: {} | Solutions: {} | Intervals: {} | Queries: {} | Checking [{}, {}]",
+//             progress,
+//             intervals_to_check.len(),
+//             depth,
+//             found_solutions,
+//             found_intervals,
+//             z3_queries,
+//             a,
+//             b
+//         );
+//     }
+
+//     // Pop solvers if needed
+//     solver.pop_to_depth(depth);
+
+//     // Check if interval [a, b] forces the constraint (or its negation)
+//     // if forced, count interval, otherwise split into two sub-intervals
+//     let interval = Bool::and(&[solve_for.ge(a), solve_for.le(b)]);
+//     solver.push(interval);
+//     let (force_t, force_f) = solver.check_forces();
+//     if DEBUG_PROGRESS {
+//         z3_queries += 1;
+//     }
+
+//     if force_t {
+//         debug_assert!(!force_f);
+//         found_solutions += range_len(a, b);
+
+//         if DEBUG_PROGRESS {
+//             found_intervals += 1;
+//             // println!(" ... full");
+//             num_checked += range_len(a, b);
+//         }
+
+//         continue;
+//     } else if force_f {
+//         if DEBUG_PROGRESS {
+//             // println!(" ... empty");
+//             num_checked += range_len(a, b);
+//         }
+
+//         continue;
+//     }
+
+//     if DEBUG_PROGRESS {
+//         // println!(" ... indeterminate");
+//     }
+
+//     let mut mid = a.midpoint(b);
+//     if mid == b {
+//         mid -= 1;
+//     }
+//     debug_assert!(a < b);
+//     debug_assert!(a <= mid);
+//     debug_assert!(mid < b);
+//     intervals_to_check.push((depth + 1, a, mid));
+//     intervals_to_check.push((depth + 1, mid + 1, b));
+// }
+
+// found_solutions
+// }
 
 /*
     Entrypoint
@@ -619,6 +819,12 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
 pub fn main() {
     let commands: Vec<Command> =
         util::get_input_lines_parsed("input/day11.txt").collect();
+
+    // Preserved Z3 solutions
+    // <1 s
+    // println!("Part 1 answer: {}", solve_part1_z3(&commands));
+    // ~3+ hours
+    // println!("Part 2 answer: {}", solve_part2_z3(&commands));
 
     println!("Part 1 answer: {}", solve_part1(&commands));
     println!("Part 2 answer: {}", solve_part2(&commands));
