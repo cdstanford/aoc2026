@@ -2,6 +2,8 @@
 //! Day 4
 //!
 
+use crate::util;
+
 #[derive(Debug, Clone, Copy)]
 pub enum MaybeColor {
     Any,
@@ -93,8 +95,6 @@ pub fn solve_part2() -> usize {
 
     minimum_repeating(&input)
 }
-
-use crate::util;
 
 pub fn main() {
     println!("Part 1 answer: {}", solve_part1());

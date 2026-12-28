@@ -2,6 +2,11 @@
 //! Day 5
 //!
 
+use crate::util;
+
+use std::collections::HashSet;
+use std::str::FromStr;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Digit(usize);
 
@@ -38,8 +43,6 @@ pub enum Command {
     Octal,
     Bksp,
 }
-
-use std::str::FromStr;
 
 impl FromStr for Command {
     type Err = String;
@@ -101,8 +104,6 @@ pub fn run_cmds(cmds: &[&Command]) -> usize {
     n
 }
 
-use std::collections::HashSet;
-
 pub fn solve_part1(cmds: &[Command]) -> usize {
     let mut s = HashSet::new();
     for cmd1 in cmds {
@@ -133,8 +134,6 @@ pub fn solve_part2(cmds: &[Command]) -> usize {
     }
     visited.iter().enumerate().map(|(n, &b)| if b { n } else { 0 }).sum()
 }
-
-use crate::util;
 
 pub fn main() {
     let input: String = util::get_input_chars("input/day5.txt").collect();

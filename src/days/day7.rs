@@ -3,9 +3,9 @@
 //!
 
 /*
-    Fixed Z3 solution
+    Z3 solution
 
-    Nowhere is it stated that coordinates can be non-integers.
+    Nowhere is it stated that coordinates must be integers.
     So we use z3.Real.
     Apparently, only the shovel is guaranteed to be at integer coordinates.
 */
@@ -61,8 +61,8 @@ fn pos_to_real(pos: Pos) -> Real {
     Real::from_int(&Int::from_i64(pos))
 }
 
-// extract real back to position after get_model
-// No idea why model does not just return a Rust value and not a Z3 value.
+// Extract real back to position after get_model
+// This is a bit of a poor design in the Z3 crate.
 fn real_to_pos(r: &Real) -> Option<Pos> {
     let (p, q) = r.as_rational()?;
     if q != 1 {

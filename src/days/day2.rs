@@ -4,8 +4,6 @@
 
 use crate::util;
 
-use std::iter;
-
 #[derive(Debug, Clone, Copy)]
 pub struct Color(u8);
 
@@ -41,11 +39,8 @@ impl Color {
 pub fn solve_part1() -> usize {
     let input = util::get_input_chars_parsed::<Color>("input/day2.txt");
 
-    // using Iterator::map_windows
-    // https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.map_windows
-
-    let input = iter::once(RED).chain(input);
-    input.map_windows(|[x, y]| x.dist_to(*y)).sum()
+    let fold_fun = |(total, x): (usize, Color), y| (total + x.dist_to(y), y);
+    input.fold((0, RED), fold_fun).0
 }
 
 pub fn solve_part2() -> usize {

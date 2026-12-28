@@ -3,9 +3,6 @@
 //! https://adventofcode.com/2026
 //!
 
-#![feature(iter_map_windows)]
-#![feature(string_into_chars)]
-
 use clap::Parser;
 
 pub mod days;

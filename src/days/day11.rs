@@ -6,6 +6,10 @@
     Parsing
 */
 
+use crate::util;
+
+use z3::{SatResult, Solver, ast::Int};
+
 use std::str::FromStr;
 
 type Val = i64;
@@ -57,8 +61,6 @@ impl FromStr for Command {
 /*
     Z3 solution
 */
-
-use z3::{SatResult, Solver, ast::Int};
 
 impl Command {
     pub fn eval_z3(&self, acc: Int) -> Int {
@@ -291,7 +293,7 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
     // (placeholders)
     // const MIN_I: usize = 0;
     // const MAX_I: usize = 1000;
-    const ENDPOINTS: usize = 38_000;
+    const ENDPOINTS: usize = 10_000;
 
     println!("Creating variables...");
 
@@ -499,8 +501,6 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
 /*
     Entrypoint
 */
-
-use crate::util;
 
 pub fn main() {
     let commands: Vec<Command> =

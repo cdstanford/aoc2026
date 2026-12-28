@@ -2,13 +2,13 @@
 //! Day 10
 //!
 
+use crate::util;
+
 use std::{
     cell::RefCell,
     cmp::Ordering,
     collections::{BinaryHeap, HashMap, HashSet, VecDeque},
 };
-
-use crate::util;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Tile {

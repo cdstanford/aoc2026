@@ -46,13 +46,32 @@ where
     })
 }
 
+/*
+    DIY replacement for into_chars() available on nightly
+
+    Slightly less efficient for large strings, doesn't matter for AoC.
+*/
+
+trait MyIntoChars: Sized {
+    fn my_into_vec(self) -> Vec<char>;
+    fn my_into_chars(self) -> impl Iterator<Item = char> {
+        self.my_into_vec().into_iter()
+    }
+}
+
+impl MyIntoChars for String {
+    fn my_into_vec(self) -> Vec<char> {
+        self.chars().collect()
+    }
+}
+
 pub fn get_input_chars(input_path: &str) -> impl Iterator<Item = char> {
     let file = File::open(input_path).unwrap();
 
     // Use of .into_chars() :-)
     // I had to switch to nightly to get this feature
     let reader = BufReader::new(file);
-    reader.lines().flat_map(|line| line.unwrap().into_chars())
+    reader.lines().flat_map(|line| line.unwrap().my_into_chars())
 }
 
 pub fn get_input_chars_parsed<T>(input_path: &str) -> impl Iterator<Item = T>
@@ -106,7 +125,7 @@ pub fn get_input_char_blocks(
     input_path: &str,
 ) -> impl Iterator<Item = Vec<Vec<char>>> {
     let reader = BlockReader::new(input_path);
-    reader.map(|v| v.into_iter().map(|s| s.into_chars().collect()).collect())
+    reader.map(|v| v.into_iter().map(|s| s.my_into_vec()).collect())
 }
 
 pub fn get_input_char_blocks_parsed<T>(
@@ -120,7 +139,7 @@ where
     reader.map(|v| {
         v.into_iter()
             .map(|s| {
-                s.into_chars()
+                s.my_into_chars()
                     .map(|c| {
                         c.try_into().unwrap_or_else(|e| {
                             panic!("failed to parse: {:?}", e)

@@ -15,6 +15,14 @@
     the local constraints only.
 */
 
+use crate::util;
+
+use std::collections::HashSet;
+
+/*
+    Cell and MaybeCell
+*/
+
 #[derive(Debug, Clone, Copy)]
 pub struct Cell {
     up: bool,
@@ -149,7 +157,9 @@ impl TryFrom<char> for MaybeCell {
     }
 }
 
-use std::collections::HashSet;
+/*
+    Grid of cells
+*/
 
 #[derive(Debug, Clone)]
 pub struct Grid(Vec<Vec<MaybeCell>>);
@@ -264,6 +274,10 @@ impl Grid {
     }
 }
 
+/*
+    Part 1 solution
+*/
+
 pub fn solve_part1(grid: &mut Grid) -> usize {
     let mut to_visit = HashSet::new();
     for (i, row) in grid.0.iter().enumerate() {
@@ -292,11 +306,17 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
     grid.cost()
 }
 
+/*
+    Part 2 solution
+*/
+
 // pub fn solve_part2(grid: &Grid) -> usize {
 //     todo!()
 // }
 
-use crate::util;
+/*
+    Entrypoint
+*/
 
 pub fn main() {
     let mut grid = Vec::new();
