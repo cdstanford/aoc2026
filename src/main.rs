@@ -6,10 +6,20 @@
 #![feature(iter_map_windows)]
 #![feature(string_into_chars)]
 
+use clap::Parser;
+
 pub mod days;
 pub mod util;
 
-const DAYS: &[(usize, fn())] = &[
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    /// Day to run (optional, otherwise runs all days)
+    #[arg(short, long)]
+    day: Option<u8>,
+}
+
+const DAYS: &[(u8, fn())] = &[
     (1, days::day1::main),
     (2, days::day2::main),
     (3, days::day3::main),
@@ -26,7 +36,12 @@ const DAYS: &[(usize, fn())] = &[
 
 fn main() {
     println!("===== Advent of Code ======");
+
+    let args = Args::parse();
     for (day, day_fn) in DAYS {
+        if !args.day.is_none() && args.day != Some(*day) {
+            continue;
+        }
         println!("=== Day {} ===", day);
         day_fn();
     }
