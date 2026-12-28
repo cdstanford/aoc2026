@@ -142,7 +142,10 @@ impl Command {
     // Calculate f^(-1)({S}), where S is given by constraints
     // This can be done easily directly, below uses Z3 to solve for the
     // interval set
-    pub fn eval_back_z3(&self, constraints: SolutionSet) -> SolutionSet {
+    pub fn eval_back_z3_list(
+        self_list: &[Self],
+        constraints: SolutionSet,
+    ) -> SolutionSet {
         let acc_before = Int::new_const("acc_before");
 
         // print!("    Asserting constraints...");
@@ -150,8 +153,10 @@ impl Command {
         // Eval at acc1 and acc2, adjacent values
         let mut acc1 = acc_before.clone();
         let mut acc2 = acc_before.clone() + 1;
-        acc1 = self.eval_fwd_z3(acc1);
-        acc2 = self.eval_fwd_z3(acc2);
+        for self_elem in self_list.iter() {
+            acc1 = self_elem.eval_fwd_z3(acc1);
+            acc2 = self_elem.eval_fwd_z3(acc2);
+        }
 
         let constraint1 = constraints.eval_z3(acc1);
         let constraint2 = constraints.eval_z3(acc2);
@@ -370,17 +375,18 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
 
     let mut solution = SolutionSet::new(vec![2025, 2026]);
     let mut total = 0;
-    for command in commands.iter().rev() {
+    const CHUNK_SIZE: usize = 10;
+    for command_list in commands.chunks(CHUNK_SIZE).rev() {
         if DEBUG_PROGRESS {
             println!(
                 "{} of {} solved | Back evaluating: {:?}",
                 total,
                 commands.len(),
-                command
+                command_list
             );
-            total += 1;
+            total += CHUNK_SIZE;
         }
-        solution = command.eval_back_z3(solution)
+        solution = Command::eval_back_z3_list(command_list, solution)
     }
 
     solution.count()
