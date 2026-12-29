@@ -18,6 +18,8 @@
 
 use crate::util;
 
+use z3::{Solver, ast::Int};
+
 use std::collections::HashSet;
 
 /*
@@ -311,9 +313,36 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
     Part 2 solution
 */
 
-// pub fn solve_part2(grid: &Grid) -> usize {
-//     todo!()
-// }
+fn z3_var(i: usize, j: usize) -> Int {
+    let s = format!("n_{i}_{j}");
+    Int::new_const(s)
+}
+
+pub fn solve_part2(grid: &Grid) -> usize {
+    let z3_grid: Vec<Vec<_>> = (0..grid.rows())
+        .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
+        .collect();
+
+    let solver = Solver::new();
+
+    println!("Asserting constraints ...");
+    for i in 0..grid.rows() {
+        for j in 0..grid.cols() {
+            match grid.0[i][j] {
+                MaybeCell::Any => {
+                    todo!()
+                }
+                MaybeCell::Fixed(c) => {
+                    todo!()
+                }
+            }
+        }
+    }
+
+    println!("Solving ...");
+
+    todo!()
+}
 
 /*
     Entrypoint
