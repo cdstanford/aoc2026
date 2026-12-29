@@ -1,5 +1,6 @@
 //!
-//! Day 4
+//! Day 4:
+//! Repeating barcodes
 //!
 
 use crate::util;

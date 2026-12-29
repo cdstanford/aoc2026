@@ -1,5 +1,6 @@
 // !
-// ! Day 3
+// ! Day 3:
+// ! Counting squares
 // !
 
 use crate::util;

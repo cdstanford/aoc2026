@@ -1,5 +1,6 @@
 //!
-//! Day 2
+//! Day 2:
+//! Color-based traveling robot
 //!
 
 use crate::util;

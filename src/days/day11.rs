@@ -1,7 +1,8 @@
 //!
-//! Day 11
+//! Day 11:
+//! Guarded command language / solving for the accumulator
 //!
-//! Solving for the accumulator (guarded command language)
+//! Z3: Failed Z3 solution (preserved below)
 //!
 
 /*

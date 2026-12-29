@@ -1,5 +1,8 @@
 //!
-//! Day 7
+//! Day 7:
+//! Shovel coordinates
+//!
+//! Z3: Successful Z3 solution
 //!
 
 /*

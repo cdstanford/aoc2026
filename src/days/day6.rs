@@ -1,5 +1,10 @@
 //!
-//! Day 6
+//! Day 6:
+//! Reconstructing the grid of lights
+//!
+//! Z3: Solution attempted/failed (now deleted)
+//!
+//! New solution based on Manhattan triangulation.
 //!
 
 use crate::util;

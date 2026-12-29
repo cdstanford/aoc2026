@@ -1,5 +1,6 @@
 //!
-//! Day 12
+//! Day 12:
+//! Recursive fractal maze
 //!
 
 pub fn solve_part1() -> usize {

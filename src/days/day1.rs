@@ -1,6 +1,8 @@
 //!
 //! Advent of Code 2026
-//! Day 1
+//!
+//! Day 1:
+//! 3 most common + 3 least common
 //!
 
 use crate::util;

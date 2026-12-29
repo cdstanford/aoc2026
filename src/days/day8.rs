@@ -1,5 +1,6 @@
 //!
-//! Day 8
+//! Day 8:
+//! Recursive Thue-Morse like sequence
 //!
 
 use crate::util;

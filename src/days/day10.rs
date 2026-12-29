@@ -1,5 +1,6 @@
 //!
-//! Day 10
+//! Day 10:
+//! Simultaneous robot maze
 //!
 
 use crate::util;

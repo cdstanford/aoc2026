@@ -1,5 +1,6 @@
 //!
-//! Day 5
+//! Day 5:
+//! Microwave buttons
 //!
 
 use crate::util;
