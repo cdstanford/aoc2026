@@ -349,17 +349,17 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
     let mut solution = SolutionSet::new_singleton(2026);
     let mut total = 0;
     for command in commands.iter().rev() {
+        solution = Command::eval_back(command, solution);
         if DEBUG_PROGRESS {
             println!(
-                "{} of {} solved | Solution set: {} | Back evaluating: {:?}",
+                "{} of {} solved | Interval endpoints found: {} | Back evaluating: {:?}",
                 total,
                 commands.len(),
-                solution,
-                command
+                solution.endpoints.len(),
+                command,
             );
             total += 1;
         }
-        solution = Command::eval_back(command, solution)
     }
 
     solution.count()
@@ -389,12 +389,12 @@ pub fn main() {
     I explored various Z3 solutions for part 2, which amount to
     model counting on the formula, none of which ended up being nearly
     fast enough. Two of them, #3 and #6, were close
-    to finishing, and I estimate would likely terminate in ~4 days
-    (for #3) and ~2-4 days (for part #6).
+    to finishing, and I estimate would likely terminate in ~4-5 days
+    (for #3) and ~3-5 days (for #6).
 
     Here is a rough sketch of the approaches and the complexity.
     Only #6 is preserved below in the final version of the code
-    (unused, but can be uncommented.)
+    (unused, but can be uncommented in main().)
 
     A direct model counting API would of course be helpful and presumably, more efficient.
     Not present in Z3 today to my knowledge
@@ -436,17 +436,20 @@ pub fn main() {
     O(S * I) each, where S is the input size.
     It did not seem to lead to termination in reasonable time in my testing.
 
-    5. Interval solving, one command (or small batch of commands) at a time
-    Backwards eval the command, then reduce to a set of intervals using Z3, replacing the formula
-    with its solution set.
+    5. Interval solving, one command at a time
+    Backwards eval the command, then reduce to a set of intervals using Z3,
+    replacing the formula with its solution set.
     This is O(S * I) queries, but each hopefully simpler.
+
+    6. Same as #5, but evaluate a small batch of commands at a time, before
+    running the Z3 simplification step.
     I used a batch of 10 commands at a time.
 
     In my testing this initially seemed much faster compared to #3.
     However at the last step it again reduces to model enumeration for O(I) queries,
     and shows similar performance behavior to #3.
-    It gets to about ~40K interval endpoints within 8 hours, but like #3, it starts to slow down
-    as more models are found.
+    It gets to about ~40K interval endpoints within 8 hours, but like #3, it starts
+    to slow down as more models are found.
 */
 
 use crate::z3_util;
@@ -563,7 +566,7 @@ pub fn solve_part1_z3(commands: &[Command]) -> Val {
 }
 
 pub fn solve_part2_z3(commands: &[Command]) -> u128 {
-    // ----- Approach #5 -----
+    // ----- Approach #6 -----
 
     let mut solution = SolutionSet::new_singleton(2026);
     let mut total = 0;
