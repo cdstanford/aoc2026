@@ -20,7 +20,7 @@ use std::{
     str::FromStr,
 };
 
-pub const DEBUG_PROGRESS: bool = true;
+pub const DEBUG_PROGRESS: bool = false;
 
 /*
     Z3 util
@@ -277,25 +277,25 @@ impl SolutionSet {
 
     // map x -> x + v
     pub fn shift_by(self, v: Val) -> Self {
-        print!("    called shift_by({}, {})", self, v);
+        // print!("    called shift_by({}, {})", self, v);
         let endpoints: Vec<_> =
             self.endpoints.into_iter().map(|x| x + v).collect();
-        println!(" = {}", Self { endpoints: endpoints.clone() });
+        // println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // map x -> -x
     pub fn negate(self) -> Self {
-        print!("    called negate({})", self);
+        // print!("    called negate({})", self);
         let endpoints: Vec<_> =
             self.endpoints.into_iter().rev().map(|x| -(x + 1)).collect();
-        println!(" = {}", Self { endpoints: endpoints.clone() });
+        // println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // truncate to <= v
     pub fn truncate_left(self, v: Val) -> Self {
-        print!("    called truncate_left({}, {})", self, v);
+        // print!("    called truncate_left({}, {})", self, v);
         let mut endpoints = self.endpoints;
         let mut i = 0;
         while i < endpoints.len() && endpoints[i] < v {
@@ -304,7 +304,7 @@ impl SolutionSet {
             if endpoints[i + 1] > v {
                 endpoints[i + 1] = v;
                 endpoints.truncate(i + 2);
-                println!(" = {}", Self { endpoints: endpoints.clone() });
+                // println!(" = {}", Self { endpoints: endpoints.clone() });
                 return Self { endpoints };
             }
 
@@ -313,13 +313,13 @@ impl SolutionSet {
 
         // i = endpoints.len() or endpoints[i] is out of range
         endpoints.truncate(i);
-        println!(" = {}", Self { endpoints: endpoints.clone() });
+        // println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // truncate to >= v
     pub fn truncate_right(self, v: Val) -> Self {
-        print!("    called truncate_right({}, {})", self, v);
+        // print!("    called truncate_right({}, {})", self, v);
         let mut endpoints = self.endpoints;
         let mut i = endpoints.len();
         while i > 0 && endpoints[i - 1] >= v {
@@ -329,7 +329,7 @@ impl SolutionSet {
                 endpoints[i - 2] = v - 1;
                 // memory allocation :-(
                 endpoints = endpoints.split_off(i - 2);
-                println!(" = {}", Self { endpoints: endpoints.clone() });
+                // println!(" = {}", Self { endpoints: endpoints.clone() });
                 return Self { endpoints };
             }
 
@@ -340,23 +340,23 @@ impl SolutionSet {
         if i > 0 {
             endpoints = endpoints.split_off(i);
         }
-        println!(" = {}", Self { endpoints: endpoints.clone() });
+        // println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // union
     pub fn union(self, other: Self) -> Self {
-        println!("    called union({}, {})", self, other);
+        // println!("    called union({}, {})", self, other);
         let mut endpoints = Vec::new();
         let mut endpoints1 = self.endpoints.into_iter().peekable();
         let mut endpoints2 = other.endpoints.into_iter().peekable();
 
         let mut pending_a = None;
         let mut pending_b = None;
-        while let Some(a1) = endpoints1.peek()
-            && let Some(a2) = endpoints2.peek()
+        while let Some(&a1) = endpoints1.peek()
+            && let Some(&a2) = endpoints2.peek()
         {
-            dbg!(a1, a2, pending_a, pending_b);
+            // dbg!(a1, a2, pending_a, pending_b);
             // reorder so that a1 is before a2
             if a1 > a2 {
                 std::mem::swap(&mut endpoints1, &mut endpoints2);
@@ -388,13 +388,41 @@ impl SolutionSet {
                 pending_b = Some(b1);
             }
         }
+        if endpoints1.peek().is_none() {
+            // swap
+            std::mem::swap(&mut endpoints1, &mut endpoints2);
+        }
+        debug_assert!(endpoints2.peek().is_none());
+        drop(endpoints2);
+        while let Some(a) = pending_a {
+            let b = pending_b.unwrap();
+            if let Some(&a1) = endpoints1.peek() {
+                if b < a1 {
+                    // a < b < a1 < b1
+                    // pending interval can be closed
+                    endpoints.push(a);
+                    endpoints.push(b);
+                    pending_a = None;
+                    pending_b = None;
+                } else {
+                    // a <= a1 <= b
+                    // intervals can be unioned:
+                    // update pending interval to max of b and b1
+                    let _a1 = endpoints1.next().unwrap();
+                    let b1 = endpoints1.next().unwrap();
+                    pending_b = Some(std::cmp::max(b, b1));
+                }
+            } else {
+                endpoints.push(a);
+                endpoints.push(b);
+                pending_a = None;
+                pending_b = None;
+            }
+        }
         for x1 in endpoints1 {
             endpoints.push(x1);
         }
-        for x2 in endpoints2 {
-            endpoints.push(x2);
-        }
-        println!("        ... = {}", Self { endpoints: endpoints.clone() });
+        // println!("        ... = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
