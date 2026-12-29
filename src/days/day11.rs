@@ -277,19 +277,25 @@ impl SolutionSet {
 
     // map x -> x + v
     pub fn shift_by(self, v: Val) -> Self {
-        let endpoints = self.endpoints.into_iter().map(|x| x + v).collect();
+        print!("    called shift_by({}, {})", self, v);
+        let endpoints: Vec<_> =
+            self.endpoints.into_iter().map(|x| x + v).collect();
+        println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // map x -> -x
     pub fn negate(self) -> Self {
-        let endpoints =
+        print!("    called negate({})", self);
+        let endpoints: Vec<_> =
             self.endpoints.into_iter().rev().map(|x| -(x + 1)).collect();
+        println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // truncate to <= v
     pub fn truncate_left(self, v: Val) -> Self {
+        print!("    called truncate_left({}, {})", self, v);
         let mut endpoints = self.endpoints;
         let mut i = 0;
         while i < endpoints.len() && endpoints[i] < v {
@@ -298,6 +304,7 @@ impl SolutionSet {
             if endpoints[i + 1] > v {
                 endpoints[i + 1] = v;
                 endpoints.truncate(i + 2);
+                println!(" = {}", Self { endpoints: endpoints.clone() });
                 return Self { endpoints };
             }
 
@@ -306,11 +313,13 @@ impl SolutionSet {
 
         // i = endpoints.len() or endpoints[i] is out of range
         endpoints.truncate(i);
+        println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // truncate to >= v
     pub fn truncate_right(self, v: Val) -> Self {
+        print!("    called truncate_right({}, {})", self, v);
         let mut endpoints = self.endpoints;
         let mut i = endpoints.len();
         while i > 0 && endpoints[i - 1] >= v {
@@ -320,6 +329,7 @@ impl SolutionSet {
                 endpoints[i - 2] = v - 1;
                 // memory allocation :-(
                 endpoints = endpoints.split_off(i - 2);
+                println!(" = {}", Self { endpoints: endpoints.clone() });
                 return Self { endpoints };
             }
 
@@ -330,11 +340,13 @@ impl SolutionSet {
         if i > 0 {
             endpoints = endpoints.split_off(i);
         }
+        println!(" = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
     // union
     pub fn union(self, other: Self) -> Self {
+        println!("    called union({}, {})", self, other);
         let mut endpoints = Vec::new();
         let mut endpoints1 = self.endpoints.into_iter().peekable();
         let mut endpoints2 = other.endpoints.into_iter().peekable();
@@ -344,6 +356,7 @@ impl SolutionSet {
         while let Some(a1) = endpoints1.peek()
             && let Some(a2) = endpoints2.peek()
         {
+            dbg!(a1, a2, pending_a, pending_b);
             // reorder so that a1 is before a2
             if a1 > a2 {
                 std::mem::swap(&mut endpoints1, &mut endpoints2);
@@ -375,6 +388,13 @@ impl SolutionSet {
                 pending_b = Some(b1);
             }
         }
+        for x1 in endpoints1 {
+            endpoints.push(x1);
+        }
+        for x2 in endpoints2 {
+            endpoints.push(x2);
+        }
+        println!("        ... = {}", Self { endpoints: endpoints.clone() });
         Self { endpoints }
     }
 
@@ -563,9 +583,10 @@ pub fn solve_part2_z3(commands: &[Command]) -> u128 {
     for command_list in commands.chunks(CHUNK_SIZE).rev() {
         if DEBUG_PROGRESS {
             println!(
-                "{} of {} solved | Back evaluating: {:?}",
+                "{} of {} solved | Solution set: {} | Back evaluating: {:?}",
                 total,
                 commands.len(),
+                solution,
                 command_list
             );
             total += CHUNK_SIZE;
@@ -583,12 +604,12 @@ pub fn solve_part2(commands: &[Command]) -> u128 {
     for command in commands.iter().rev() {
         if DEBUG_PROGRESS {
             println!(
-                "{} of {} solved | Back evaluating: {:?}",
+                "{} of {} solved | Solution set: {} | Back evaluating: {:?}",
                 total,
                 commands.len(),
+                solution,
                 command
             );
-            println!("Solution set: {}", solution);
             total += 1;
         }
         solution = Command::eval_back(command, solution)
