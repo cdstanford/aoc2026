@@ -13,10 +13,10 @@
     Apparently, only the shovel is guaranteed to be at integer coordinates.
 */
 
-use crate::util;
+use crate::{util, z3_util};
 
 use z3::{
-    SatResult, Solver,
+    Solver,
     ast::{Bool, Int, Real},
 };
 
@@ -102,22 +102,6 @@ impl From<Constraint> for Bool {
     }
 }
 
-#[test]
-fn test_z3() {
-    use z3::ast::Int;
-
-    // example from https://docs.rs/z3/latest/z3/struct.Solver.html
-    let s = Solver::new();
-    let a = Int::new_const("a");
-    s.assert(a.le(4));
-    s.assert(a.ge(0));
-    let solutions: Vec<_> = s.solutions([a], true).collect();
-    let mut solutions: Vec<_> =
-        solutions.into_iter().map(|a| a[0].as_i64().unwrap()).collect();
-    solutions.sort();
-    assert_eq!(vec![0, 1, 2, 3, 4], solutions);
-}
-
 pub fn read_constraints() -> Solver {
     let solver = Solver::new();
 
@@ -129,29 +113,13 @@ pub fn read_constraints() -> Solver {
 }
 
 pub fn solve(solver: Solver, vars: &[Real]) -> Vec<Pos> {
-    if let Some(solution) = solver.solutions(vars, true).next() {
-        // println!("solution found: {:?}", solution);
-        // println!("x as rational: {:?}", solution[0].as_rational());
-        // println!("y as rational: {:?}", solution[1].as_rational());
-
-        return solution
+    z3_util::z3_get_solution(solver, vars, |solution| {
+        solution
             .iter()
             .map(|x| real_to_pos(x).expect("non-integer solution"))
-            .collect();
-    }
-
-    // Failure case
-    match solver.check() {
-        SatResult::Sat => {
-            unreachable!();
-        }
-        SatResult::Unsat => {
-            panic!("Z3: no solution found (unsat)");
-        }
-        SatResult::Unknown => {
-            panic!("Z3: no solution found (unknown)");
-        }
-    }
+            .collect()
+    })
+    .expect("Z3: no solution found (unsat)")
 }
 
 pub fn main() {

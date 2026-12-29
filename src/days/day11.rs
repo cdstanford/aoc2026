@@ -449,68 +449,12 @@ pub fn main() {
     as more models are found.
 */
 
+use crate::z3_util;
+
 use z3::{
-    SatResult, Solver,
+    Solver,
     ast::{Bool, Int},
 };
-
-/*
-    Z3 util
-*/
-
-pub fn z3_enumerate_solutions(
-    solver: Solver,
-    vars: &[Int],
-) -> impl Iterator<Item = Vec<Val>> {
-    let result = match solver.check() {
-        SatResult::Sat => Some(solver.solutions(vars, true).map(|solution| {
-            // println!("solution found: {:?}", solution);
-
-            solution
-                .iter()
-                .map(|x| Int::as_i64(x).expect("non-ground solution"))
-                .collect()
-        })),
-        SatResult::Unsat => {
-            // panic!("Z3: no solution found (unsat)");
-            None
-        }
-        SatResult::Unknown => {
-            panic!("Z3: no solution found (unknown)");
-        }
-    };
-    result.into_iter().flatten()
-}
-
-pub fn z3_get_solution(solver: Solver, vars: &[Int]) -> Option<Vec<Val>> {
-    match solver.check() {
-        SatResult::Sat => {
-            let solution = solver
-                .solutions(vars, true)
-                .next()
-                .expect("error: sat but no model");
-            let solution = solution
-                .iter()
-                .map(|x| Int::as_i64(x).expect("non-ground solution"))
-                .collect();
-            Some(solution)
-        }
-        SatResult::Unsat => None,
-        SatResult::Unknown => {
-            panic!("Z3: no solution found (unknown)");
-        }
-    }
-}
-
-pub fn z3_check_unwrap(solver: &Solver) -> bool {
-    match solver.check() {
-        SatResult::Sat => true,
-        SatResult::Unsat => false,
-        SatResult::Unknown => {
-            panic!("Z3: unable to solve (unknown)");
-        }
-    }
-}
 
 impl Command {
     pub fn eval_fwd_z3(&self, acc: Int) -> Int {
@@ -558,20 +502,23 @@ impl Command {
 
         // print!(" Enumerating solutions...");
         let mut total = 0;
-        let solutions: Vec<_> = z3_enumerate_solutions(solver, &[acc_before])
-            .map(|solution| {
-                debug_assert_eq!(solution.len(), 1);
-                if DEBUG_PROGRESS {
-                    total += 1;
-                    print!(
-                        "\r    ---> TOTAL: {} | Interval endpoint found: {}",
-                        total, solution[0]
-                    );
-                    io::stdout().flush().expect("flush failed");
-                }
-                solution[0]
-            })
-            .collect();
+        let solutions: Vec<_> = z3_util::z3_enumerate_int_solutions(
+            solver,
+            &[acc_before],
+        )
+        .map(|solution| {
+            debug_assert_eq!(solution.len(), 1);
+            if DEBUG_PROGRESS {
+                total += 1;
+                print!(
+                    "\r    ---> TOTAL: {} | Interval endpoint found: {}",
+                    total, solution[0]
+                );
+                io::stdout().flush().expect("flush failed");
+            }
+            solution[0]
+        })
+        .collect();
         if DEBUG_PROGRESS {
             println!();
             println!("    Found {} solutions. Sorting...", solutions.len());
@@ -592,10 +539,6 @@ impl SolutionSet {
     }
 }
 
-/*
-    Parts 1 and 2 solutions
-*/
-
 pub fn solve_part1_z3(commands: &[Command]) -> Val {
     let start = Int::from_i64(2026);
     let end = Int::new_const("acc_final");
@@ -610,7 +553,7 @@ pub fn solve_part1_z3(commands: &[Command]) -> Val {
     let solver = Solver::new();
     solver.assert(acc.eq(end));
 
-    z3_enumerate_solutions(solver, &solve_for)
+    z3_util::z3_enumerate_int_solutions(solver, &solve_for)
         .map(|solution| {
             debug_assert_eq!(solution.len(), 1);
             solution[0]

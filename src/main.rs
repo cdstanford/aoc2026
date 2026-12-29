@@ -7,6 +7,7 @@ use clap::Parser;
 
 pub mod days;
 pub mod util;
+pub mod z3_util;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
