@@ -23,7 +23,8 @@ use z3::{
     ast::{Bool, Int},
 };
 
-use std::{collections::HashSet, iter::Sum};
+use core::fmt;
+use std::{collections::HashSet, fmt::Display, iter::Sum};
 
 /*
     Cell
@@ -96,6 +97,26 @@ impl Cell {
             13
         } else {
             0
+        }
+    }
+}
+
+impl Into<char> for Cell {
+    fn into(self) -> char {
+        if self.up && self.down {
+            '|'
+        } else if self.left && self.right {
+            '-'
+        } else if self.down && self.right {
+            'F'
+        } else if self.down && self.left {
+            '7'
+        } else if self.up && self.right {
+            'L'
+        } else if self.up && self.left {
+            'J'
+        } else {
+            '#'
         }
     }
 }
@@ -176,6 +197,21 @@ impl TryFrom<char> for MaybeCell {
     }
 }
 
+impl Into<char> for MaybeCell {
+    fn into(self) -> char {
+        match self {
+            Self::Any => '.',
+            Self::Fixed(c) => c.into(),
+        }
+    }
+}
+
+impl Display for MaybeCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let c: char = (*self).into();
+        write!(f, "{}", c)
+    }
+}
 /*
     Grid
 */
@@ -346,6 +382,18 @@ impl Grid {
     }
 }
 
+impl Display for Grid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for row in self.0.iter() {
+            for x in row.iter() {
+                write!(f, "{}", x)?;
+            }
+            writeln!(f)?;
+        }
+        Ok(())
+    }
+}
+
 /*
     Part 1 solution
 */
@@ -382,7 +430,8 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
     Part 2 solution
 */
 
-type Count = u32;
+type Count = u64;
+type Val = i64;
 
 fn z3_var(i: usize, j: usize) -> Int {
     let s = format!("n_{i}_{j}");
@@ -409,12 +458,19 @@ fn none(bs: impl Iterator<Item = Bool>) -> Bool {
 // return true if the two numbers are consecutive, mod N in order:
 // e.g. 4, 5 or N - 1, 0
 fn consecutive_mod(n1: &Int, n2: &Int, modulo: Count) -> Bool {
-    Bool::or(&[n2.eq(n1 + 1), Bool::and(&[n2.eq(modulo - 1), n1.eq(0)])])
+    Bool::or(&[n2.eq(n1 + 1), Bool::and(&[n1.eq(modulo - 1), n2.eq(0)])])
+}
+
+// plain integer version, accepts either direction
+fn adjacent_mod_plain(n1: Val, n2: Val, modulo: Count) -> bool {
+    let modulo = modulo as Val;
+    n1 == (n2 + 1) % modulo || n2 == (n1 + 1) % modulo
 }
 
 // return true if exactly two adjacent numbers are consecutive, mod N,
 // and the two numbers are distinct: like 4, 5, 6 or 6, 5, 4.
 fn two_consecutive_mod(n: &Int, ns: &[&Int], modulo: Count) -> Bool {
+    // println!("two consecutive: {}, {:?} (mod {})", n, ns, modulo);
     Bool::and(&[
         exactly_one(
             ns.iter().map(|&n_other| consecutive_mod(n, n_other, modulo)),
@@ -431,7 +487,7 @@ fn in_range(n: &Int, modulo: Count) -> Bool {
     Bool::and(&[n.ge(0), n.lt(modulo)])
 }
 
-pub fn solve_part2(grid: &Grid) -> usize {
+pub fn solve_part2(grid: &mut Grid) -> usize {
     let z3_grid: Vec<Vec<_>> = (0..grid.rows())
         .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
         .collect();
@@ -465,7 +521,9 @@ pub fn solve_part2(grid: &Grid) -> usize {
 
     println!("Solving ...");
 
-    let solution: Vec<Vec<_>> =
+    // println!("constraints: {:?}", solver.get_assertions());
+
+    let solution: Vec<Vec<Val>> =
         z3_util::z3_get_solution(solver, &z3_grid, |solution| {
             solution
                 .into_iter()
@@ -478,9 +536,39 @@ pub fn solve_part2(grid: &Grid) -> usize {
         })
         .expect("no solution found");
 
-    println!("{:?}", solution);
+    // println!("{:?}", solution);
 
-    0
+    println!("Converting back to grid ...");
+
+    for (i, row) in solution.iter().enumerate() {
+        for (j, &n) in row.iter().enumerate() {
+            if n == -2 {
+                debug_assert!(grid.0[i][j].is_barrier());
+                continue;
+            }
+
+            let up =
+                i > 0 && adjacent_mod_plain(n, solution[i - 1][j], loop_size);
+            let down = (i < grid.rows() - 1)
+                && adjacent_mod_plain(n, solution[i + 1][j], loop_size);
+            let left =
+                j > 0 && adjacent_mod_plain(n, solution[i][j - 1], loop_size);
+            let right = (j < grid.cols() - 1)
+                && adjacent_mod_plain(n, solution[i][j + 1], loop_size);
+
+            debug_assert_eq!(
+                [up, down, left, right].iter().filter(|&&b| b).count(),
+                2
+            );
+            let c = Cell::new(up, down, left, right);
+            let c = MaybeCell::Fixed(c);
+            grid.0[i][j] = c;
+        }
+    }
+
+    println!("{}", grid);
+
+    grid.cost()
 }
 
 /*
@@ -495,5 +583,5 @@ pub fn main() {
     let mut grid = Grid(grid);
 
     println!("Part 1 answer: {}", solve_part1(&mut grid));
-    println!("Part 2 answer: {}", solve_part2(&grid));
+    println!("Part 2 answer: {}", solve_part2(&mut grid));
 }
