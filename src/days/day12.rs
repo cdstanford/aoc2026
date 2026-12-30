@@ -239,6 +239,7 @@ impl RoomGraph {
         room_id: RoomId,
         recursion_height: RecursionHeight,
     ) -> RecResult1 {
+        println!("find_all_paths_lhs {} {}", room_id, recursion_height);
         if let Some(result) = self.cache1.get(&(room_id, recursion_height)) {
             return Rc::clone(result);
         }
@@ -310,6 +311,11 @@ impl RoomGraph {
         recursion_height: RecursionHeight,
         point: Point,
     ) -> RecResult2 {
+        println!(
+            "find_all_paths_from {} {} {:?}",
+            room_id, recursion_height, point
+        );
+
         let l = self.grid_size.pow(recursion_height + 1);
         debug_assert!(point.in_range_strict(l));
 
@@ -346,10 +352,11 @@ impl RoomGraph {
         let mut results = Vec::new();
         to_visit.push(DistPoint(0, point));
         while let Some(dp) = to_visit.pop() {
-            if visited.contains(&dp) {
+            println!("Dijkstra visiting {:?}", dp);
+            if visited.contains(&dp.1) {
                 continue;
             }
-            visited.insert(dp);
+            visited.insert(dp.1);
 
             if dp.1.is_boundary(big_g) {
                 results.push(dp);
@@ -386,10 +393,11 @@ impl RoomGraph {
         let mut results = Vec::new();
         to_visit.push_back(DistPoint(0, point));
         while let Some(dp) = to_visit.pop_front() {
-            if visited.contains(&dp) {
+            println!("BFS visiting {:?}", dp);
+            if visited.contains(&dp.1) {
                 continue;
             }
-            visited.insert(dp);
+            visited.insert(dp.1);
 
             if dp.1.is_boundary(g) {
                 results.push(dp);
@@ -415,12 +423,19 @@ const START_RECURSION_HEIGHT: RecursionHeight = 9;
 const START_ROOM: char = 'T';
 
 pub fn solve_part1(rooms: &mut RoomGraph) -> usize {
-    println!(
-        "{:?}",
-        rooms.find_all_paths_lhs(START_ROOM, START_RECURSION_HEIGHT)
-    );
+    let answers = rooms.find_all_paths_lhs(START_ROOM, START_RECURSION_HEIGHT);
 
-    todo!()
+    println!("{:?}", answers);
+
+    let big_g = rooms.grid_size.pow(START_RECURSION_HEIGHT + 1) as Pos;
+    let answers: Vec<_> = answers
+        .values()
+        .flat_map(|v| v.iter())
+        .filter(|dp| dp.1.y == big_g)
+        .collect();
+    debug_assert_eq!(answers.len(), 1);
+    let answer = answers[0];
+    answer.0
 }
 
 pub fn solve_part2() -> usize {
