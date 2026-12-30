@@ -98,23 +98,42 @@ pub struct Point {
 }
 
 impl Point {
-    pub fn from(x: usize, y: usize) -> Self {
-        let x = x as Pos;
-        let y = y as Pos;
-        Self { x, y }
-    }
-
-    pub fn in_range(&self, side_len: usize) -> bool {
+    pub fn in_range_strict(&self, side_len: usize) -> bool {
         self.x >= 0 && (self.x as usize) < side_len
     }
 
+    pub fn in_range_weak(&self, side_len: usize) -> bool {
+        self.x >= -1 && (self.x as usize) <= side_len
+    }
+
+    pub fn from_checked(x: usize, y: usize, side_len: usize) -> Self {
+        let x = x as Pos;
+        let y = y as Pos;
+        let result = Self { x, y };
+        debug_assert!(result.in_range_weak(side_len));
+        result
+    }
+
     // split a point into a local and sub-point
-    pub fn split(self, little_g: usize, big_g: usize) -> (Point, Point) {
-        todo!()
+    pub fn split_checked(
+        self,
+        little_g: usize,
+        sub_g: usize,
+    ) -> (Point, Point) {
+        debug_assert!(self.in_range_strict(little_g * sub_g));
+        let local_x = (self.x as usize) / sub_g;
+        let sub_x = (self.x as usize) % sub_g;
+        let local_y = (self.y as usize) / sub_g;
+        let sub_y = (self.y as usize) % sub_g;
+        let local_p = Point::from_checked(local_x, local_y, little_g);
+        let sub_p = Point::from_checked(sub_x, sub_y, sub_g);
+        (local_p, sub_p)
     }
 
     // join a point from its local and sub-point
-    pub fn join(self, other: Self, little_g: usize, big_g: usize) -> Self {
+    pub fn join(self, sub_p: Self, little_g: usize, sub_g: usize) -> Self {
+        debug_assert!(self.in_range_weak(little_g));
+        debug_assert!(sub_p.in_range_weak(sub_g));
         todo!()
     }
 }
@@ -122,8 +141,10 @@ impl Point {
 impl<T> Index<Point> for Vec<Vec<T>> {
     type Output = T;
 
-    fn index(&self, index: Point) -> &Self::Output {
-        todo!()
+    fn index(&self, point: Point) -> &Self::Output {
+        debug_assert!(point.x >= 0);
+        debug_assert!(point.y >= 0);
+        &self[point.x as usize][point.y as usize]
     }
 }
 
@@ -178,19 +199,22 @@ impl RoomGraph {
         result
     }
 
-    fn good_path(&(_d, p): &(Dist, Point)) -> bool {
-        p.y >= 0
-    }
-
     pub fn find_all_paths_lhs_rec(
         &mut self,
         room_id: RoomId,
         recursion_height: RecursionHeight,
     ) -> RecResult1 {
+        fn good_path(&(_d, p): &&(Dist, Point)) -> bool {
+            p.y >= 0
+        }
+
+        let g = self.grid_size;
+        let sub_g = self.grid_size.pow(recursion_height);
+
         if recursion_height == 0 {
             let sub_x = self.grid_size / 2;
             let sub_y = 0;
-            let p0 = Point::from(sub_x, sub_y);
+            let p0 = Point::from_checked(sub_x, sub_y, g);
             let mut result = HashMap::new();
             result.insert(
                 p0,
@@ -203,24 +227,21 @@ impl RoomGraph {
             return Rc::new(result);
         }
 
-        let g = self.grid_size;
-        let sub_g = self.grid_size.pow(recursion_height);
-
         // Iterate through local_x positions from sub-calls
         // Get sub_x and sub_y positions from recursion
 
         let mut result = HashMap::new();
         for local_x in 0..g {
-            let local_p = Point::from(local_x, 0);
+            let local_p = Point::from_checked(local_x, 0, g);
             let sub_room = self.rooms[&room_id].recursive[local_p];
-            for sub_p in self
-                .find_all_paths_lhs(sub_room, recursion_height - 1)
-                .into_keys()
+            for &sub_p in
+                self.find_all_paths_lhs(sub_room, recursion_height - 1).keys()
             {
                 let p = Point::join(local_p, sub_p, g, sub_g);
                 let paths: RecResult2 =
                     self.find_all_paths_from(room_id, recursion_height, p);
-                let good_paths = paths.iter().filter(good_path).collect();
+                let good_paths: Vec<_> =
+                    paths.iter().filter(good_path).cloned().collect();
                 if !good_paths.is_empty() {
                     result.insert(p, good_paths);
                 }
@@ -240,7 +261,7 @@ impl RoomGraph {
         point: Point,
     ) -> RecResult2 {
         let l = self.grid_size.pow(recursion_height + 1);
-        debug_assert!(point.in_range(l));
+        debug_assert!(point.in_range_strict(l));
 
         if let Some(result) =
             self.cache2.get(&(room_id, recursion_height, point))
