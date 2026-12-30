@@ -16,14 +16,17 @@
     the local constraints only.
 */
 
-use crate::util;
+use crate::{util, z3_util};
 
-use z3::{Solver, ast::Int};
+use z3::{
+    Solver,
+    ast::{Bool, Int},
+};
 
-use std::collections::HashSet;
+use std::{collections::HashSet, iter::Sum};
 
 /*
-    Cell and MaybeCell
+    Cell
 */
 
 #[derive(Debug, Clone, Copy)]
@@ -46,6 +49,11 @@ impl Cell {
     pub fn barrier() -> Self {
         Self::new(false, false, false, false)
     }
+
+    pub fn is_barrier(&self) -> bool {
+        !self.up && !self.down && !self.left && !self.right
+    }
+
     fn up_down() -> Self {
         Self::new(true, true, false, false)
     }
@@ -92,6 +100,10 @@ impl Cell {
     }
 }
 
+/*
+    MaybeCell
+*/
+
 #[derive(Debug, Clone, Copy)]
 pub enum MaybeCell {
     Any,
@@ -105,6 +117,10 @@ impl MaybeCell {
 
     pub fn is_any(&self) -> bool {
         matches!(self, Self::Any)
+    }
+
+    pub fn is_barrier(&self) -> bool {
+        if let Self::Fixed(c) = self { c.is_barrier() } else { false }
     }
 
     pub fn up_or(&self, default: bool) -> bool {
@@ -161,7 +177,7 @@ impl TryFrom<char> for MaybeCell {
 }
 
 /*
-    Grid of cells
+    Grid
 */
 
 #[derive(Debug, Clone)]
@@ -175,6 +191,10 @@ impl Grid {
         debug_assert!(!self.0.is_empty());
         self.0[0].len()
     }
+
+    /*
+        Neighbors
+    */
 
     // Return a list of neighbors' coordinates
     pub fn neighbors(&self, i: usize, j: usize) -> Vec<(usize, usize)> {
@@ -242,6 +262,19 @@ impl Grid {
         self.neighbors_forced_allowed(i, j, true)
     }
 
+    // Return neighbors if there are exactly 2 of them
+    pub fn two_neighbors(
+        &self,
+        _i: usize,
+        _j: usize,
+    ) -> Option<((usize, usize), (usize, usize))> {
+        todo!()
+    }
+
+    /*
+        Forced function for part 1
+    */
+
     pub fn is_forced(&self, i: usize, j: usize) -> Option<Cell> {
         debug_assert!(self.0[i][j].is_any());
         let forced = self.neighbors_forced(i, j);
@@ -260,6 +293,22 @@ impl Grid {
             None
         }
     }
+
+    /*
+        Additional functions for part 2
+    */
+
+    pub fn is_barrier(&self, i: usize, j: usize) -> bool {
+        self.0[i][j].is_barrier()
+    }
+
+    pub fn count_non_barriers(&self) -> usize {
+        self.0.iter().flat_map(|v| v.iter().filter(|x| !x.is_barrier())).count()
+    }
+
+    /*
+        Cost
+    */
 
     pub fn position_factor(i: usize, j: usize) -> usize {
         i + 1 + 1000 * j
@@ -313,35 +362,105 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
     Part 2 solution
 */
 
+type Count = u32;
+
 fn z3_var(i: usize, j: usize) -> Int {
     let s = format!("n_{i}_{j}");
     Int::new_const(s)
 }
 
+// return the number of bools that are true
+fn count_bools(bs: impl Iterator<Item = Bool>) -> Int {
+    let one = Int::from(1);
+    let zero = Int::from(0);
+    Int::sum(bs.map(|b| b.ite(&one, &zero)))
+}
+
+// return true if exactly one bool is true
+fn exactly_one(bs: impl Iterator<Item = Bool>) -> Bool {
+    count_bools(bs).eq(1)
+}
+
+// return true if all bools are false
+fn none(bs: impl Iterator<Item = Bool>) -> Bool {
+    count_bools(bs).eq(0)
+}
+
+// return true if the two numbers are consecutive, mod N in order:
+// e.g. 4, 5 or N - 1, 0
+fn consecutive_mod(n1: &Int, n2: &Int, modulo: Count) -> Bool {
+    Bool::or(&[n2.eq(n1 + 1), Bool::and(&[n2.eq(modulo - 1), n1.eq(0)])])
+}
+
+// return true if exactly two adjacent numbers are consecutive, mod N,
+// and the two numbers are distinct: like 4, 5, 6 or 6, 5, 4.
+fn two_consecutive_mod(n: &Int, ns: &[&Int], modulo: Count) -> Bool {
+    Bool::and(&[
+        exactly_one(
+            ns.iter().map(|&n_other| consecutive_mod(n, n_other, modulo)),
+        ),
+        exactly_one(
+            ns.iter().map(|&n_other| consecutive_mod(n_other, n, modulo)),
+        ),
+        none(ns.iter().map(|&n_other| n_other.eq(n))),
+    ])
+}
+
+// return true if n is in range [0, modulo)
+fn in_range(n: &Int, modulo: Count) -> Bool {
+    Bool::and(&[n.ge(0), n.lt(modulo)])
+}
+
 pub fn solve_part2(grid: &Grid) -> usize {
-    let _z3_grid: Vec<Vec<_>> = (0..grid.rows())
+    let z3_grid: Vec<Vec<_>> = (0..grid.rows())
         .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
         .collect();
 
-    let _solver = Solver::new();
+    let solver = Solver::new();
+
+    let loop_size = grid.count_non_barriers() as Count;
 
     println!("Asserting constraints ...");
-    // for i in 0..grid.rows() {
-    //     for j in 0..grid.cols() {
-    //         match grid.0[i][j] {
-    //             MaybeCell::Any => {
-    //                 todo!()
-    //             }
-    //             MaybeCell::Fixed(_c) => {
-    //                 todo!()
-    //             }
-    //         }
-    //     }
-    // }
+    for i in 0..grid.rows() {
+        for j in 0..grid.cols() {
+            let n = &z3_grid[i][j];
+            if grid.is_barrier(i, j) {
+                solver.assert(n.eq(-2));
+            } else {
+                solver.assert(in_range(n, loop_size));
+                if let Some(((i1, j1), (i2, j2))) = grid.two_neighbors(i, j) {
+                    let n1 = &z3_grid[i1][j1];
+                    let n2 = &z3_grid[i2][j2];
+                    solver.assert(two_consecutive_mod(n, &[n1, n2], loop_size));
+                }
+                let neighbors = grid.neighbors(i, j);
+                let ns: Vec<&Int> = neighbors
+                    .into_iter()
+                    .map(|(i_other, j_other)| &z3_grid[i_other][j_other])
+                    .collect();
+                solver.assert(two_consecutive_mod(n, &ns, loop_size))
+            }
+        }
+    }
 
     println!("Solving ...");
 
-    todo!()
+    let solution: Vec<Vec<_>> =
+        z3_util::z3_get_solution(solver, &z3_grid, |solution| {
+            solution
+                .into_iter()
+                .map(|v| {
+                    v.into_iter()
+                        .map(|x| Int::as_i64(&x).expect("non-ground solution"))
+                        .collect()
+                })
+                .collect()
+        })
+        .expect("no solution found");
+
+    println!("{:?}", solution);
+
+    0
 }
 
 /*

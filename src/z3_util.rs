@@ -41,8 +41,8 @@ pub fn z3_enumerate_int_solutions(
 ) -> impl Iterator<Item = Vec<i64>> {
     z3_enumerate_solutions(solver, vars, |solution| {
         solution
-            .iter()
-            .map(|x| Int::as_i64(x).expect("non-ground solution"))
+            .into_iter()
+            .map(|x| Int::as_i64(&x).expect("non-ground solution"))
             .collect()
     })
 }
