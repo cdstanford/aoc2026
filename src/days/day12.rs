@@ -64,7 +64,7 @@ pub fn parse_input() -> HashMap<RoomId, Room> {
 }
 
 /*
-    Rooms and coordinates
+    Rooms
 */
 
 type RoomId = char;
@@ -86,7 +86,14 @@ impl Room {
     }
 }
 
-type Dist = usize;
+/*
+    Coordinates and points
+
+    For a grid of size L x L:
+    - Point: represents a value between -1 and L (for a grid of [0, L) x [0, L))
+    - StrictPoint: point enforced to be *strict*, i.e. between 0 and L - 1.
+*/
+
 type Pos = i128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -96,85 +103,126 @@ pub struct Point {
 }
 
 impl Point {
-    pub fn in_range_strict(&self, side_len: usize) -> bool {
-        let side_len = side_len as Pos;
-        self.x >= 0 && self.x < side_len
-    }
-
-    pub fn in_range_weak(&self, side_len: usize) -> bool {
+    fn in_range(&self, side_len: usize) -> bool {
         let side_len = side_len as Pos;
         self.x >= -1 && self.x <= side_len
     }
 
-    pub fn new_strict(x: usize, y: usize, side_len: usize) -> Self {
-        let x = x as Pos;
-        let y = y as Pos;
-        let result = Self { x, y };
-        debug_assert!(result.in_range_strict(side_len));
-        result
+    fn in_range_strict(&self, side_len: usize) -> bool {
+        let side_len = side_len as Pos;
+        self.x >= 0 && self.x < side_len
     }
 
-    pub fn new_weak(x: Pos, y: Pos, side_len: usize) -> Self {
+    pub fn new(x: Pos, y: Pos, side_len: usize) -> Self {
         let x = x as Pos;
         let y = y as Pos;
         let result = Self { x, y };
-        debug_assert!(result.in_range_weak(side_len));
+        debug_assert!(result.in_range(side_len));
         result
     }
 
     // return true if point is a boundary point - outside
     // the boundary of the square
     pub fn is_boundary(&self, side_len: usize) -> bool {
-        debug_assert!(self.in_range_weak(side_len));
+        debug_assert!(self.in_range(side_len));
         let side_len = side_len as Pos;
         self.x == -1 || self.x == side_len || self.y == -1 || self.y == side_len
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StrictPoint {
+    pub x: usize,
+    pub y: usize,
+}
+
+impl StrictPoint {
+    fn in_range(&self, side_len: usize) -> bool {
+        self.x < side_len
+    }
+
+    pub fn new(x: usize, y: usize, side_len: usize) -> Self {
+        let result = Self { x, y };
+        debug_assert!(result.in_range(side_len));
+        result
+    }
+
+    pub fn from_weak(p: Point, side_len: usize) -> Self {
+        debug_assert!(p.in_range_strict(side_len));
+        Self::new(p.x as usize, p.y as usize, side_len)
+    }
+
+    pub fn as_weak(self, side_len: usize) -> Point {
+        debug_assert!(self.in_range(side_len));
+        Point::new(self.x as Pos, self.y as Pos, side_len)
+    }
 
     // split a point into a local and sub-point
-    pub fn split(self, little_g: usize, sub_g: usize) -> (Point, Point) {
-        debug_assert!(self.in_range_strict(little_g * sub_g));
-        let local_x = (self.x as usize) / sub_g;
-        let sub_x = (self.x as usize) % sub_g;
-        let local_y = (self.y as usize) / sub_g;
-        let sub_y = (self.y as usize) % sub_g;
-        let local_p = Point::new_strict(local_x, local_y, little_g);
-        let sub_p = Point::new_strict(sub_x, sub_y, sub_g);
+    pub fn split(
+        self,
+        little_g: usize,
+        sub_g: usize,
+    ) -> (StrictPoint, StrictPoint) {
+        debug_assert!(self.in_range(little_g * sub_g));
+        let local_x = self.x / sub_g;
+        let sub_x = self.x % sub_g;
+        let local_y = self.y / sub_g;
+        let sub_y = self.y % sub_g;
+        let local_p = StrictPoint::new(local_x, local_y, little_g);
+        let sub_p = StrictPoint::new(sub_x, sub_y, sub_g);
         (local_p, sub_p)
     }
 
     // join a point from its local and sub-point
-    pub fn join(self, other: Self, little_g: usize, sub_g: usize) -> Self {
-        debug_assert!(self.in_range_strict(little_g));
-        debug_assert!(other.in_range_weak(sub_g));
-        let x = self.x * (sub_g as Pos) + other.x;
-        let y = self.y * (sub_g as Pos) + other.y;
-        Point::new_weak(x, y, little_g * sub_g)
+    // Accepts a strict point and returns a strict point.
+    pub fn join_strict(
+        self,
+        other: StrictPoint,
+        little_g: usize,
+        sub_g: usize,
+    ) -> StrictPoint {
+        debug_assert!(self.in_range(little_g));
+        debug_assert!(other.in_range(sub_g));
+        let x = self.x * sub_g + other.x;
+        let y = self.y * sub_g + other.y;
+        StrictPoint::new(x, y, little_g * sub_g)
+    }
+
+    // join a point from its local and sub-point
+    // Accepts a weak point and returns a weak point.
+    pub fn join_weak(
+        self,
+        other: Point,
+        little_g: usize,
+        sub_g: usize,
+    ) -> Point {
+        debug_assert!(self.in_range(little_g));
+        debug_assert!(other.in_range(sub_g));
+        let x = (self.x as Pos) * (sub_g as Pos) + other.x;
+        let y = (self.y as Pos) * (sub_g as Pos) + other.y;
+        Point::new(x, y, little_g * sub_g)
     }
 }
 
-impl<T> Index<Point> for Vec<Vec<T>> {
+impl<T> Index<StrictPoint> for Vec<Vec<T>> {
     type Output = T;
 
-    fn index(&self, point: Point) -> &Self::Output {
-        debug_assert!(point.x >= 0);
-        debug_assert!(point.y >= 0);
-        &self[point.x as usize][point.y as usize]
+    fn index(&self, point: StrictPoint) -> &Self::Output {
+        debug_assert!(!self.is_empty());
+        debug_assert_eq!(self[0].len(), self.len());
+        debug_assert!(point.in_range(self.len()));
+        &self[point.x][point.y]
     }
 }
 
 /*
-    Some types needed for the development below
+    DistPoint
+
+    Represents a distance together with a point (used for Dijkstra and BFS).
+    Also convenient to expose .neighbors() on this type which adds one to the distance.
 */
 
-type RecursionHeight = u32;
-
-// all shortest paths LHS to any of the 3 other sides
-type RecArg1 = (RoomId, RecursionHeight);
-type RecResult1 = Rc<HashMap<Point, Vec<DistPoint>>>;
-
-// all shortest paths from a specific point to any of 4 other sides
-type RecArg2 = (RoomId, RecursionHeight, Point);
-type RecResult2 = Rc<Vec<DistPoint>>;
+type Dist = usize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DistPoint(Dist, Point);
@@ -192,14 +240,15 @@ impl PartialOrd for DistPoint {
 }
 
 impl DistPoint {
+    // accept a strict point, return neighbors as weak points
     pub fn neighbors(self, side_len: usize) -> impl IntoIterator<Item = Self> {
         debug_assert!(self.1.in_range_strict(side_len));
         let Self(d, Point { x, y }) = self;
         vec![
-            Self(d + 1, Point::new_weak(x - 1, y, side_len)),
-            Self(d + 1, Point::new_weak(x + 1, y, side_len)),
-            Self(d + 1, Point::new_weak(x, y - 1, side_len)),
-            Self(d + 1, Point::new_weak(x, y + 1, side_len)),
+            Self(d + 1, Point::new(x - 1, y, side_len)),
+            Self(d + 1, Point::new(x + 1, y, side_len)),
+            Self(d + 1, Point::new(x, y - 1, side_len)),
+            Self(d + 1, Point::new(x, y + 1, side_len)),
         ]
     }
 }
@@ -211,6 +260,16 @@ impl DistPoint {
         from LHS (APSP) and from arbitrary point (SSSP)
     - Memoize recursive calls
 */
+
+type RecursionHeight = u32;
+
+// all shortest paths LHS to any of the 3 other sides
+type RecArg1 = (RoomId, RecursionHeight);
+type RecResult1 = Rc<HashMap<StrictPoint, Vec<DistPoint>>>;
+
+// all shortest paths from a specific point to any of 4 other sides
+type RecArg2 = (RoomId, RecursionHeight, StrictPoint);
+type RecResult2 = Rc<Vec<DistPoint>>;
 
 #[derive(Debug)]
 pub struct RoomGraph {
@@ -239,7 +298,6 @@ impl RoomGraph {
         room_id: RoomId,
         recursion_height: RecursionHeight,
     ) -> RecResult1 {
-        println!("find_all_paths_lhs {} {}", room_id, recursion_height);
         if let Some(result) = self.cache1.get(&(room_id, recursion_height)) {
             return Rc::clone(result);
         }
@@ -263,7 +321,7 @@ impl RoomGraph {
         if recursion_height == 0 {
             let sub_x = self.grid_size / 2;
             let sub_y = 0;
-            let p0 = Point::new_strict(sub_x, sub_y, g);
+            let p0 = StrictPoint::new(sub_x, sub_y, g);
             let mut result = HashMap::new();
             result.insert(
                 p0,
@@ -278,15 +336,14 @@ impl RoomGraph {
 
         // Iterate through local_x positions from sub-calls
         // Get sub_x and sub_y positions from recursion
-
         let mut result = HashMap::new();
         for local_x in 0..g {
-            let local_p = Point::new_strict(local_x, 0, g);
+            let local_p = StrictPoint::new(local_x, 0, g);
             let sub_room = self.rooms[&room_id].recursive[local_p];
             for &sub_p in
                 self.find_all_paths_lhs(sub_room, recursion_height - 1).keys()
             {
-                let p = Point::join(local_p, sub_p, g, sub_g);
+                let p = StrictPoint::join_strict(local_p, sub_p, g, sub_g);
                 let paths: RecResult2 =
                     self.find_all_paths_from(room_id, recursion_height, p);
                 let good_paths: Vec<_> =
@@ -299,9 +356,7 @@ impl RoomGraph {
 
         Rc::new(result)
     }
-}
 
-impl RoomGraph {
     /// Input: room ID, recursion depth, point on one of the 4 sides
     /// Output: List of shortest paths that go to any point just
     /// outside the grid.
@@ -309,16 +364,8 @@ impl RoomGraph {
         &mut self,
         room_id: RoomId,
         recursion_height: RecursionHeight,
-        point: Point,
+        point: StrictPoint,
     ) -> RecResult2 {
-        println!(
-            "find_all_paths_from {} {} {:?}",
-            room_id, recursion_height, point
-        );
-
-        let l = self.grid_size.pow(recursion_height + 1);
-        debug_assert!(point.in_range_strict(l));
-
         if let Some(result) =
             self.cache2.get(&(room_id, recursion_height, point))
         {
@@ -335,7 +382,7 @@ impl RoomGraph {
         &mut self,
         room_id: RoomId,
         recursion_height: RecursionHeight,
-        point: Point,
+        point: StrictPoint,
     ) -> RecResult2 {
         if recursion_height == 0 {
             return self.find_all_paths_from_base(room_id, point);
@@ -350,9 +397,8 @@ impl RoomGraph {
         let mut visited = HashSet::new();
         let mut to_visit = BinaryHeap::new();
         let mut results = Vec::new();
-        to_visit.push(DistPoint(0, point));
+        to_visit.push(DistPoint(0, point.as_weak(big_g)));
         while let Some(dp) = to_visit.pop() {
-            println!("Dijkstra visiting {:?}", dp);
             if visited.contains(&dp.1) {
                 continue;
             }
@@ -362,8 +408,9 @@ impl RoomGraph {
                 results.push(dp);
                 continue;
             }
-
             let DistPoint(dist_p, p) = dp;
+            let p = StrictPoint::from_weak(p, big_g);
+
             let (local_p, sub_p) = p.split(g, sub_g);
             let sub_room = self.rooms[&room_id].recursive[local_p];
             for &d_subq in self
@@ -372,7 +419,7 @@ impl RoomGraph {
             {
                 let DistPoint(dist_q, sub_q) = d_subq;
                 let d = dist_p + dist_q;
-                let q = local_p.join(sub_q, g, sub_g);
+                let q = local_p.join_weak(sub_q, g, sub_g);
                 to_visit.push(DistPoint(d, q))
             }
         }
@@ -383,7 +430,7 @@ impl RoomGraph {
     fn find_all_paths_from_base(
         &self,
         room_id: RoomId,
-        point: Point,
+        point: StrictPoint,
     ) -> RecResult2 {
         let g = self.grid_size;
 
@@ -391,9 +438,8 @@ impl RoomGraph {
         let mut visited = HashSet::new();
         let mut to_visit = VecDeque::new();
         let mut results = Vec::new();
-        to_visit.push_back(DistPoint(0, point));
+        to_visit.push_back(DistPoint(0, point.as_weak(g)));
         while let Some(dp) = to_visit.pop_front() {
-            println!("BFS visiting {:?}", dp);
             if visited.contains(&dp.1) {
                 continue;
             }
@@ -403,8 +449,9 @@ impl RoomGraph {
                 results.push(dp);
                 continue;
             }
+            let p = StrictPoint::from_weak(dp.1, g);
 
-            if self.rooms[&room_id].mundane[dp.1] {
+            if self.rooms[&room_id].mundane[p] {
                 continue;
             }
 
@@ -425,7 +472,7 @@ const START_ROOM: char = 'T';
 pub fn solve_part1(rooms: &mut RoomGraph) -> usize {
     let answers = rooms.find_all_paths_lhs(START_ROOM, START_RECURSION_HEIGHT);
 
-    println!("{:?}", answers);
+    // println!("{:?}", answers);
 
     let big_g = rooms.grid_size.pow(START_RECURSION_HEIGHT + 1) as Pos;
     let answers: Vec<_> = answers
@@ -439,16 +486,9 @@ pub fn solve_part1(rooms: &mut RoomGraph) -> usize {
     answers[0].0 - 1
 }
 
-pub fn solve_part2() -> usize {
-    todo!()
-}
-
 pub fn main() {
     let rooms = parse_input();
     let mut rooms = RoomGraph::new(rooms);
 
-    // println!("{:?}", rooms);
-
     println!("Part 1 answer: {}", solve_part1(&mut rooms));
-    // println!("Part 2 answer: {}", solve_part2());
 }
