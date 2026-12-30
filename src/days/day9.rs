@@ -319,25 +319,25 @@ fn z3_var(i: usize, j: usize) -> Int {
 }
 
 pub fn solve_part2(grid: &Grid) -> usize {
-    let z3_grid: Vec<Vec<_>> = (0..grid.rows())
+    let _z3_grid: Vec<Vec<_>> = (0..grid.rows())
         .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
         .collect();
 
-    let solver = Solver::new();
+    let _solver = Solver::new();
 
     println!("Asserting constraints ...");
-    for i in 0..grid.rows() {
-        for j in 0..grid.cols() {
-            match grid.0[i][j] {
-                MaybeCell::Any => {
-                    todo!()
-                }
-                MaybeCell::Fixed(c) => {
-                    todo!()
-                }
-            }
-        }
-    }
+    // for i in 0..grid.rows() {
+    //     for j in 0..grid.cols() {
+    //         match grid.0[i][j] {
+    //             MaybeCell::Any => {
+    //                 todo!()
+    //             }
+    //             MaybeCell::Fixed(_c) => {
+    //                 todo!()
+    //             }
+    //         }
+    //     }
+    // }
 
     println!("Solving ...");
 
