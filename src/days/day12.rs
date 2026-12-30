@@ -3,7 +3,12 @@
 //! Recursive fractal maze
 //!
 
-use std::{collections::HashMap, iter};
+use std::{
+    borrow::Cow,
+    collections::{BinaryHeap, HashMap, HashSet},
+    iter,
+    rc::Rc,
+};
 
 use crate::util;
 
@@ -25,6 +30,10 @@ impl Room {
         Self { grid_size, mundane, recursive }
     }
 }
+
+/*
+    Parsing
+*/
 
 fn consume_newline(lines: &mut impl Iterator<Item = String>) {
     let line = lines.next();
@@ -72,7 +81,94 @@ pub fn parse_input() -> HashMap<RoomId, Room> {
     rooms
 }
 
-pub fn solve_part1(_rooms: HashMap<RoomId, Room>) -> usize {
+/*
+    Part 1 solution
+
+    - Dijkstra to find all shortest paths which make progress through the grid
+    - Memoize recursive calls
+*/
+
+type RecursionHeight = u8;
+type XPos = i128;
+type YPos = i128;
+type Dist = usize;
+const START_RECURSION_HEIGHT: RecursionHeight = 9;
+
+type RecArg = (RoomId, RecursionHeight);
+type RecResult = Rc<HashMap<XPos, Vec<(XPos, YPos, Dist)>>>;
+
+#[derive(Debug)]
+pub struct RoomGraph {
+    grid_size: usize,
+    rooms: HashMap<RoomId, Room>,
+    // cache for recursive search
+    cache: HashMap<RecArg, RecResult>,
+}
+
+impl RoomGraph {
+    pub fn new(rooms: HashMap<RoomId, Room>) -> Self {
+        debug_assert!(!rooms.is_empty());
+        let grid_size = rooms.values().next().unwrap().grid_size;
+        debug_assert!(rooms.values().all(|r| r.grid_size == grid_size));
+        let cache = HashMap::new();
+        Self { grid_size, rooms, cache }
+    }
+
+    /*
+        Input: room ID, recursion depth
+        Output: Map from all points on the edge of the grid to
+        all shortest paths to a point just outside the grid.
+    */
+    pub fn find_all_paths(
+        &mut self,
+        room_id: RoomId,
+        recursion_height: RecursionHeight,
+    ) -> RecResult {
+        if let Some(result) = self.cache.get(&(room_id, recursion_height)) {
+            return Rc::clone(result);
+        }
+        let result = self.find_all_paths_rec(room_id, recursion_height);
+        self.cache.insert((room_id, recursion_height), Rc::clone(&result));
+        result
+    }
+
+    fn find_all_paths_rec(
+        &mut self,
+        room_id: RoomId,
+        recursion_height: RecursionHeight,
+    ) -> RecResult {
+        if recursion_height == 0 {
+            return self.find_all_paths_base(room_id);
+        }
+
+        // Iterate through local_x and local_y positions
+        // from all 4 ends of the grid
+        // Get sub_x and sub_y positions from recursion
+        let g = self.grid_size;
+        let left_side = (0..g).map(|i| (i, 0));
+        let right_side = (0..g).map(|i| (i, g - 1));
+        let top_side = (0..g).map(|i| (0, i));
+        let bottom_side = (0..g).map(|i| (g - 1, i));
+        let sides =
+            left_side.chain(right_side).chain(top_side).chain(bottom_side);
+
+        todo!()
+
+        // let mut to_visit = BinaryHeap::new();
+        // let mut visited = HashSet::new();
+
+        // for (local_x, local_y) in sides {
+        // }
+
+        // for (local_x, sub_x, local_y, sub_y) in
+    }
+
+    fn find_all_paths_base(&self, _room_id: RoomId) -> RecResult {
+        todo!()
+    }
+}
+
+pub fn solve_part1(rooms: HashMap<RoomId, Room>) -> usize {
     todo!()
 }
 
