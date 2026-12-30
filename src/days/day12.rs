@@ -434,8 +434,9 @@ pub fn solve_part1(rooms: &mut RoomGraph) -> usize {
         .filter(|dp| dp.1.y == big_g)
         .collect();
     debug_assert_eq!(answers.len(), 1);
-    let answer = answers[0];
-    answer.0
+
+    // subtract one for distance off side of grid
+    answers[0].0 - 1
 }
 
 pub fn solve_part2() -> usize {
