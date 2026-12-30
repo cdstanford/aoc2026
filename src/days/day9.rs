@@ -262,15 +262,6 @@ impl Grid {
         self.neighbors_forced_allowed(i, j, true)
     }
 
-    // Return neighbors if there are exactly 2 of them
-    pub fn two_neighbors(
-        &self,
-        _i: usize,
-        _j: usize,
-    ) -> Option<((usize, usize), (usize, usize))> {
-        todo!()
-    }
-
     /*
         Forced function for part 1
     */
@@ -297,6 +288,35 @@ impl Grid {
     /*
         Additional functions for part 2
     */
+
+    // Return neighbors if there are exactly 2 of them
+    pub fn two_neighbors(
+        &self,
+        i: usize,
+        j: usize,
+    ) -> Option<((usize, usize), (usize, usize))> {
+        if let MaybeCell::Fixed(c) = self.0[i][j]
+            && !c.is_barrier()
+        {
+            let mut result = Vec::new();
+            if c.up {
+                result.push((i - 1, j));
+            }
+            if c.down {
+                result.push((i + 1, j));
+            }
+            if c.left {
+                result.push((i, j - 1));
+            }
+            if c.right {
+                result.push((i, j + 1));
+            }
+            debug_assert_eq!(result.len(), 2);
+            Some((result[0], result[1]))
+        } else {
+            None
+        }
+    }
 
     pub fn is_barrier(&self, i: usize, j: usize) -> bool {
         self.0[i][j].is_barrier()
@@ -475,5 +495,5 @@ pub fn main() {
     let mut grid = Grid(grid);
 
     println!("Part 1 answer: {}", solve_part1(&mut grid));
-    // println!("Part 2 answer: {}", solve_part2(&grid));
+    println!("Part 2 answer: {}", solve_part2(&grid));
 }
