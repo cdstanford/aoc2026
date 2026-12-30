@@ -2,6 +2,8 @@
 //! Day 9:
 //! Closed loop / circuitboard
 //!
+//! Z3: Solution attempted, currently slow
+//!
 
 /*
     Today's prompt has an interesting question - for part 1,
@@ -455,29 +457,13 @@ fn none(bs: impl Iterator<Item = Bool>) -> Bool {
     count_bools(bs).eq(0)
 }
 
-// return true if the two numbers are consecutive, mod N in order:
-// e.g. 4, 5 or N - 1, 0
-fn consecutive_mod(n1: &Int, n2: &Int, modulo: Count) -> Bool {
-    Bool::or(&[n2.eq(n1 + 1), Bool::and(&[n1.eq(modulo - 1), n2.eq(0)])])
-}
-
-// plain integer version, accepts either direction
-fn adjacent_mod_plain(n1: Val, n2: Val, modulo: Count) -> bool {
-    let modulo = modulo as Val;
-    n1 == (n2 + 1) % modulo || n2 == (n1 + 1) % modulo
-}
-
-// return true if exactly two adjacent numbers are consecutive, mod N,
-// and the two numbers are distinct: like 4, 5, 6 or 6, 5, 4.
-fn two_consecutive_mod(n: &Int, ns: &[&Int], modulo: Count) -> Bool {
+// return true if exactly two adjacent numbers are adjacent and distinct
+// e.g. for n = 5, exactly one 4 and one 6.
+fn two_adjacent(n: &Int, ns: &[&Int]) -> Bool {
     // println!("two consecutive: {}, {:?} (mod {})", n, ns, modulo);
     Bool::and(&[
-        exactly_one(
-            ns.iter().map(|&n_other| consecutive_mod(n, n_other, modulo)),
-        ),
-        exactly_one(
-            ns.iter().map(|&n_other| consecutive_mod(n_other, n, modulo)),
-        ),
+        exactly_one(ns.iter().map(|&n_other| n_other.eq(n + 1))),
+        exactly_one(ns.iter().map(|&n_other| n_other.eq(n - 1))),
         none(ns.iter().map(|&n_other| n_other.eq(n))),
     ])
 }
@@ -485,6 +471,13 @@ fn two_consecutive_mod(n: &Int, ns: &[&Int], modulo: Count) -> Bool {
 // return true if n is in range [0, modulo)
 fn in_range(n: &Int, modulo: Count) -> Bool {
     Bool::and(&[n.ge(0), n.lt(modulo)])
+}
+
+// plain integer version to extract result:
+// consecutive mod `modulo`
+fn adjacent_mod_plain(n1: Val, n2: Val, modulo: Count) -> bool {
+    let modulo = modulo as Val;
+    n1 == (n2 + 1) % modulo || n2 == (n1 + 1) % modulo
 }
 
 pub fn solve_part2(grid: &mut Grid) -> usize {
@@ -502,19 +495,25 @@ pub fn solve_part2(grid: &mut Grid) -> usize {
             let n = &z3_grid[i][j];
             if grid.is_barrier(i, j) {
                 solver.assert(n.eq(-2));
+            } else if i == 0 && j == 0 {
+                // hard code the top-left and 1-down from it as (0, L)
+                // where L is the loop size, so we don't worry about mod arithmetic
+                solver.assert(n.eq(0));
+            } else if i == 1 && j == 0 {
+                solver.assert(n.eq(loop_size - 1))
             } else {
                 solver.assert(in_range(n, loop_size));
                 if let Some(((i1, j1), (i2, j2))) = grid.two_neighbors(i, j) {
                     let n1 = &z3_grid[i1][j1];
                     let n2 = &z3_grid[i2][j2];
-                    solver.assert(two_consecutive_mod(n, &[n1, n2], loop_size));
+                    solver.assert(two_adjacent(n, &[n1, n2]));
                 }
                 let neighbors = grid.neighbors(i, j);
                 let ns: Vec<&Int> = neighbors
                     .into_iter()
                     .map(|(i_other, j_other)| &z3_grid[i_other][j_other])
                     .collect();
-                solver.assert(two_consecutive_mod(n, &ns, loop_size))
+                solver.assert(two_adjacent(n, &ns))
             }
         }
     }
