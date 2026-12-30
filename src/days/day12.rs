@@ -7,6 +7,7 @@ use std::{
     borrow::Cow,
     collections::{BinaryHeap, HashMap, HashSet},
     iter,
+    ops::Index,
     rc::Rc,
 };
 
@@ -102,14 +103,29 @@ impl Point {
         let y = y as Pos;
         Self { x, y }
     }
+
     pub fn in_range(&self, side_len: usize) -> bool {
         self.x >= 0 && (self.x as usize) < side_len
     }
+
+    // split a point into a local and sub-point
+    pub fn split(self, little_g: usize, big_g: usize) -> (Point, Point) {
+        todo!()
+    }
+
+    // join a point from its local and sub-point
+    pub fn join(self, other: Self, little_g: usize, big_g: usize) -> Self {
+        todo!()
+    }
 }
 
-// impl<T> Index<Point> for Vec<Vec<T>> {
+impl<T> Index<Point> for Vec<Vec<T>> {
+    type Output = T;
 
-// }
+    fn index(&self, index: Point) -> &Self::Output {
+        todo!()
+    }
+}
 
 /*
     RoomGraph and solution
@@ -162,6 +178,10 @@ impl RoomGraph {
         result
     }
 
+    fn good_path(&(_d, p): &(Dist, Point)) -> bool {
+        p.y >= 0
+    }
+
     pub fn find_all_paths_lhs_rec(
         &mut self,
         room_id: RoomId,
@@ -176,28 +196,38 @@ impl RoomGraph {
                 p0,
                 self.find_all_paths_from_base(room_id, p0)
                     .iter()
-                    .filter(|&(_d, p)| p.y >= 0)
+                    .filter(good_path)
                     .cloned()
                     .collect::<Vec<_>>(),
             );
             return Rc::new(result);
         }
 
-        // Iterate through local_x positions from sub-calls
-        // from all 4 ends of the grid
-        // Get sub_x and sub_y positions from recursion
         let g = self.grid_size;
-        let left_side = (0..g).map(|i| (i, 0));
+        let sub_g = self.grid_size.pow(recursion_height);
 
-        todo!()
+        // Iterate through local_x positions from sub-calls
+        // Get sub_x and sub_y positions from recursion
 
-        // let mut to_visit = BinaryHeap::new();
-        // let mut visited = HashSet::new();
+        let mut result = HashMap::new();
+        for local_x in 0..g {
+            let local_p = Point::from(local_x, 0);
+            let sub_room = self.rooms[&room_id].recursive[local_p];
+            for sub_p in self
+                .find_all_paths_lhs(sub_room, recursion_height - 1)
+                .into_keys()
+            {
+                let p = Point::join(local_p, sub_p, g, sub_g);
+                let paths: RecResult2 =
+                    self.find_all_paths_from(room_id, recursion_height, p);
+                let good_paths = paths.iter().filter(good_path).collect();
+                if !good_paths.is_empty() {
+                    result.insert(p, good_paths);
+                }
+            }
+        }
 
-        // for (local_x, local_y) in sides {
-        // }
-
-        // for (local_x, sub_x, local_y, sub_y) in
+        Rc::new(result)
     }
 
     /// Input: room ID, recursion depth, point on one of the 4 sides
