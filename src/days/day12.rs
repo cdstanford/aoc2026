@@ -3,6 +3,8 @@
 //! Recursive fractal maze
 //!
 
+use crate::util;
+
 use std::{
     cmp::Ordering,
     collections::{BinaryHeap, HashMap, HashSet, VecDeque},
@@ -10,8 +12,6 @@ use std::{
     ops::Index,
     rc::Rc,
 };
-
-use crate::util;
 
 /*
     Parsing
@@ -98,8 +98,8 @@ type Pos = i128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Point {
-    pub x: Pos,
-    pub y: Pos,
+    x: Pos,
+    y: Pos,
 }
 
 impl Point {
@@ -121,8 +121,8 @@ impl Point {
         result
     }
 
-    // return true if point is a boundary point - outside
-    // the boundary of the square
+    /// return true if point is a boundary point - outside
+    /// the boundary of the square
     pub fn is_boundary(&self, side_len: usize) -> bool {
         debug_assert!(self.in_range(side_len));
         let side_len = side_len as Pos;
@@ -173,8 +173,8 @@ impl StrictPoint {
         (local_p, sub_p)
     }
 
-    // join a point from its local and sub-point
-    // Accepts a strict point and returns a strict point.
+    /// join a point from its local and sub-point
+    /// Accepts a strict point and returns a strict point.
     pub fn join_strict(
         self,
         other: StrictPoint,
@@ -188,8 +188,8 @@ impl StrictPoint {
         StrictPoint::new(x, y, little_g * sub_g)
     }
 
-    // join a point from its local and sub-point
-    // Accepts a weak point and returns a weak point.
+    /// join a point from its local and sub-point
+    /// Accepts a weak point and returns a weak point.
     pub fn join_weak(
         self,
         other: Point,
