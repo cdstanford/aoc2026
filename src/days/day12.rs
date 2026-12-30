@@ -12,25 +12,6 @@ use std::{
 
 use crate::util;
 
-type RoomId = char;
-
-#[derive(Debug, Clone)]
-pub struct Room {
-    grid_size: usize,
-    mundane: Vec<Vec<bool>>,
-    recursive: Vec<Vec<RoomId>>,
-}
-
-impl Room {
-    pub fn new(mundane: Vec<Vec<bool>>, recursive: Vec<Vec<RoomId>>) -> Self {
-        let grid_size = mundane.len();
-        debug_assert_eq!(recursive.len(), grid_size);
-        debug_assert!(mundane.iter().all(|v| v.len() == grid_size));
-        debug_assert!(recursive.iter().all(|v| v.len() == grid_size));
-        Self { grid_size, mundane, recursive }
-    }
-}
-
 /*
     Parsing
 */
@@ -82,27 +63,77 @@ pub fn parse_input() -> HashMap<RoomId, Room> {
 }
 
 /*
-    Part 1 solution
+    Rooms and coordinates
+*/
 
-    - Dijkstra to find all shortest paths which make progress through the grid
+type RoomId = char;
+
+#[derive(Debug, Clone)]
+pub struct Room {
+    grid_size: usize,
+    mundane: Vec<Vec<bool>>,
+    recursive: Vec<Vec<RoomId>>,
+}
+
+impl Room {
+    pub fn new(mundane: Vec<Vec<bool>>, recursive: Vec<Vec<RoomId>>) -> Self {
+        let grid_size = mundane.len();
+        debug_assert_eq!(recursive.len(), grid_size);
+        debug_assert!(mundane.iter().all(|v| v.len() == grid_size));
+        debug_assert!(recursive.iter().all(|v| v.len() == grid_size));
+        Self { grid_size, mundane, recursive }
+    }
+}
+
+type RecursionHeight = u32;
+type Dist = usize;
+type Pos = i128;
+const START_RECURSION_HEIGHT: RecursionHeight = 9;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Point {
+    pub x: Pos,
+    pub y: Pos,
+}
+
+impl Point {
+    pub fn from(x: usize, y: usize) -> Self {
+        let x = x as Pos;
+        let y = y as Pos;
+        Self { x, y }
+    }
+    pub fn in_range(&self, side_len: usize) -> bool {
+        self.x >= 0 && (self.x as usize) < side_len
+    }
+}
+
+// impl<T> Index<Point> for Vec<Vec<T>> {
+
+// }
+
+/*
+    RoomGraph and solution
+
+    - Dijkstra to find all shortest paths which make progress through the grid:
+        from LHS (APSP) and from arbitrary point (SSSP)
     - Memoize recursive calls
 */
 
-type RecursionHeight = u8;
-type XPos = i128;
-type YPos = i128;
-type Dist = usize;
-const START_RECURSION_HEIGHT: RecursionHeight = 9;
+// all shortest paths LHS to any of the 3 other sides
+type RecArg1 = (RoomId, RecursionHeight);
+type RecResult1 = Rc<HashMap<Point, Vec<(Dist, Point)>>>;
 
-type RecArg = (RoomId, RecursionHeight);
-type RecResult = Rc<HashMap<XPos, Vec<(XPos, YPos, Dist)>>>;
+// all shortest paths from a specific point to any of 4 other sides
+type RecArg2 = (RoomId, RecursionHeight, Point);
+type RecResult2 = Rc<Vec<(Dist, Point)>>;
 
 #[derive(Debug)]
 pub struct RoomGraph {
     grid_size: usize,
     rooms: HashMap<RoomId, Room>,
-    // cache for recursive search
-    cache: HashMap<RecArg, RecResult>,
+    // caches for recursive search
+    cache1: HashMap<RecArg1, RecResult1>,
+    cache2: HashMap<RecArg2, RecResult2>,
 }
 
 impl RoomGraph {
@@ -110,47 +141,53 @@ impl RoomGraph {
         debug_assert!(!rooms.is_empty());
         let grid_size = rooms.values().next().unwrap().grid_size;
         debug_assert!(rooms.values().all(|r| r.grid_size == grid_size));
-        let cache = HashMap::new();
-        Self { grid_size, rooms, cache }
+        let cache1 = HashMap::new();
+        let cache2 = HashMap::new();
+        Self { grid_size, rooms, cache1, cache2 }
     }
 
-    /*
-        Input: room ID, recursion depth
-        Output: Map from all points on the edge of the grid to
-        all shortest paths to a point just outside the grid.
-    */
-    pub fn find_all_paths(
+    /// Input: room ID, recursion depth
+    /// Output: Map from all viable points on the LHS of the grid to
+    /// any of the other 3 sides.
+    pub fn find_all_paths_lhs(
         &mut self,
         room_id: RoomId,
         recursion_height: RecursionHeight,
-    ) -> RecResult {
-        if let Some(result) = self.cache.get(&(room_id, recursion_height)) {
+    ) -> RecResult1 {
+        if let Some(result) = self.cache1.get(&(room_id, recursion_height)) {
             return Rc::clone(result);
         }
-        let result = self.find_all_paths_rec(room_id, recursion_height);
-        self.cache.insert((room_id, recursion_height), Rc::clone(&result));
+        let result = self.find_all_paths_lhs_rec(room_id, recursion_height);
+        self.cache1.insert((room_id, recursion_height), Rc::clone(&result));
         result
     }
 
-    fn find_all_paths_rec(
+    pub fn find_all_paths_lhs_rec(
         &mut self,
         room_id: RoomId,
         recursion_height: RecursionHeight,
-    ) -> RecResult {
+    ) -> RecResult1 {
         if recursion_height == 0 {
-            return self.find_all_paths_base(room_id);
+            let sub_x = self.grid_size / 2;
+            let sub_y = 0;
+            let p0 = Point::from(sub_x, sub_y);
+            let mut result = HashMap::new();
+            result.insert(
+                p0,
+                self.find_all_paths_from_base(room_id, p0)
+                    .iter()
+                    .filter(|&(_d, p)| p.y >= 0)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
+            return Rc::new(result);
         }
 
-        // Iterate through local_x and local_y positions
+        // Iterate through local_x positions from sub-calls
         // from all 4 ends of the grid
         // Get sub_x and sub_y positions from recursion
         let g = self.grid_size;
         let left_side = (0..g).map(|i| (i, 0));
-        let right_side = (0..g).map(|i| (i, g - 1));
-        let top_side = (0..g).map(|i| (0, i));
-        let bottom_side = (0..g).map(|i| (g - 1, i));
-        let sides =
-            left_side.chain(right_side).chain(top_side).chain(bottom_side);
 
         todo!()
 
@@ -163,7 +200,48 @@ impl RoomGraph {
         // for (local_x, sub_x, local_y, sub_y) in
     }
 
-    fn find_all_paths_base(&self, _room_id: RoomId) -> RecResult {
+    /// Input: room ID, recursion depth, point on one of the 4 sides
+    /// Output: List of shortest paths that go to any point just
+    /// outside the grid.
+    pub fn find_all_paths_from(
+        &mut self,
+        room_id: RoomId,
+        recursion_height: RecursionHeight,
+        point: Point,
+    ) -> RecResult2 {
+        let l = self.grid_size.pow(recursion_height + 1);
+        debug_assert!(point.in_range(l));
+
+        if let Some(result) =
+            self.cache2.get(&(room_id, recursion_height, point))
+        {
+            return Rc::clone(result);
+        }
+        let result =
+            self.find_all_paths_from_rec(room_id, recursion_height, point);
+        self.cache2
+            .insert((room_id, recursion_height, point), Rc::clone(&result));
+        result
+    }
+
+    fn find_all_paths_from_rec(
+        &mut self,
+        room_id: RoomId,
+        recursion_height: RecursionHeight,
+        point: Point,
+    ) -> RecResult2 {
+        if recursion_height == 0 {
+            return self.find_all_paths_from_base(room_id, point);
+        }
+
+        todo!()
+    }
+
+    fn find_all_paths_from_base(
+        &self,
+        room_id: RoomId,
+        point: Point,
+    ) -> RecResult2 {
         todo!()
     }
 }
