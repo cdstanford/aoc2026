@@ -10,8 +10,8 @@ Solutions for [Advent of Code 2026](https://adventofcode.com/2026).
 
 - Day 6: Unsuccessful
 
-- Day 7: Successful, terminates in seconds
+- Day 7 parts 1 and 2: Successful, terminates in seconds
 
-- Day 9: Working but slow solution (28 hours)
+- Day 9 pt2: Working but slow solution (28 hours)
 
-- Day 11: Unsuccessful, very slow (did not terminate in around ~1 week).
+- Day 11 pt2: Unsuccessful, very slow (did not terminate in around ~1 week).

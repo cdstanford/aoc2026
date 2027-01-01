@@ -2,7 +2,7 @@
 //! Day 7:
 //! Shovel coordinates
 //!
-//! Z3: Successful Z3 solution
+//! Z3: Successful solution for both parts
 //!
 
 /*

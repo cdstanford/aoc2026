@@ -2,11 +2,11 @@
 //! Day 9:
 //! Closed loop / circuitboard
 //!
-//! Z3: Working but slow solution (28 hours).
+//! Z3: Working but slow solution for part 2 (28 hours).
 //!
 
 /*
-    Today's prompt has an interesting question - for part 1,
+    Interesting question - for part 1,
     is it always the case that solving the "local" constraints also solves
     the constraints globally?
 
@@ -98,19 +98,19 @@ impl Cell {
     }
 }
 
-impl Into<char> for Cell {
-    fn into(self) -> char {
-        if self.up && self.down {
+impl From<Cell> for char {
+    fn from(val: Cell) -> char {
+        if val.up && val.down {
             '|'
-        } else if self.left && self.right {
+        } else if val.left && val.right {
             '-'
-        } else if self.down && self.right {
+        } else if val.down && val.right {
             'F'
-        } else if self.down && self.left {
+        } else if val.down && val.left {
             '7'
-        } else if self.up && self.right {
+        } else if val.up && val.right {
             'L'
-        } else if self.up && self.left {
+        } else if val.up && val.left {
             'J'
         } else {
             '#'
@@ -194,11 +194,11 @@ impl TryFrom<char> for MaybeCell {
     }
 }
 
-impl Into<char> for MaybeCell {
-    fn into(self) -> char {
-        match self {
-            Self::Any => '.',
-            Self::Fixed(c) => c.into(),
+impl From<MaybeCell> for char {
+    fn from(val: MaybeCell) -> char {
+        match val {
+            MaybeCell::Any => '.',
+            MaybeCell::Fixed(c) => c.into(),
         }
     }
 }
