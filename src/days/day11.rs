@@ -379,7 +379,7 @@ pub fn main() {
     // Preserved Z3 solutions
     // <1 s
     // println!("Part 1 answer: {}", solve_part1_z3(&commands));
-    // ~3+ hours
+    // ~7+ days
     // println!("Part 2 answer: {}", solve_part2_z3(&commands));
 }
 
@@ -388,9 +388,8 @@ pub fn main() {
 
     I explored various Z3 solutions for part 2, which amount to
     model counting on the formula, none of which ended up being nearly
-    fast enough. Two of them, #3 and #6, were close
-    to finishing, and I estimate would likely terminate in around
-    ~1 week for both.
+    fast enough. Two of them, #3 and #6, were close, but did not
+    terminate within around ~1 week.
 
     Here is a rough sketch of the approaches and the complexity.
     Only #6 is preserved below in the final version of the code
