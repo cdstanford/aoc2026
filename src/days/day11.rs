@@ -389,8 +389,8 @@ pub fn main() {
     I explored various Z3 solutions for part 2, which amount to
     model counting on the formula, none of which ended up being nearly
     fast enough. Two of them, #3 and #6, were close
-    to finishing, and I estimate would likely terminate in ~4-5 days
-    (for #3) and ~3-5 days (for #6).
+    to finishing, and I estimate would likely terminate in around
+    ~1 week for both.
 
     Here is a rough sketch of the approaches and the complexity.
     Only #6 is preserved below in the final version of the code
@@ -419,14 +419,14 @@ pub fn main() {
     Since arbitrary intervals will overlap up to O(log N) binary-search intervals,
     this requires O(I * log N) queries to Z3,
     where I is the number of intervals and N is the size of solution space.
-    With I ~ 100K and N ~ 100T, this leads to intractability (est. ~5 days at 0.1 s/query).
+    With I ~ 100K and N ~ 100T, this leads to intractability.
 
     3. Interval endpoint search
     We solve for the endpoints of the intervals, then add them up.
     This is O(I) queries to Z3 (2*I to be precise), which would be about ~6 hours at 0.1 s/query.
     Not fast, but relatively tractable by SMT standards.
-    In my testing it unfortunately slows down to more like 1 s/query or worse,
-    which gives about ~2-4 days.
+    In my testing it unfortunately slows down to more like 1 s/query or worse
+    and did not terminate within ~1 week.
 
     4. Interval solving, all at once
     Solve for all intervals simultaneously, all in one Z3 query.

@@ -2,7 +2,7 @@
 //! Day 9:
 //! Closed loop / circuitboard
 //!
-//! Z3: Failed solution (preserved below)
+//! Z3: Working but slow solution (28 hours).
 //!
 
 /*
@@ -424,102 +424,6 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
 }
 
 /*
-    Part 2 solution
-*/
-
-pub fn solve_part2(_grid: &mut Grid) -> usize {
-    todo!()
-
-    // let z3_grid: Vec<Vec<_>> = (0..grid.rows())
-    //     .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
-    //     .collect();
-
-    // let solver = Solver::new();
-
-    // let loop_size = grid.count_non_barriers() as Count;
-
-    // println!("Asserting constraints ...");
-    // for i in 0..grid.rows() {
-    //     for j in 0..grid.cols() {
-    //         let n = &z3_grid[i][j];
-    //         if grid.is_barrier(i, j) {
-    //             solver.assert(n.eq(-2));
-    //         } else if i == 0 && j == 0 {
-    //             // hard code the top-left and 1-down from it as (0, L)
-    //             // where L is the loop size, so we don't worry about mod arithmetic
-    //             solver.assert(n.eq(0));
-    //         } else if i == 1 && j == 0 {
-    //             solver.assert(n.eq(loop_size - 1))
-    //         } else {
-    //             solver.assert(in_range(n, loop_size));
-    //             if let Some(((i1, j1), (i2, j2))) = grid.two_neighbors(i, j) {
-    //                 let n1 = &z3_grid[i1][j1];
-    //                 let n2 = &z3_grid[i2][j2];
-    //                 solver.assert(two_adjacent(n, &[n1, n2]));
-    //             }
-    //             let neighbors = grid.neighbors(i, j);
-    //             let ns: Vec<&Int> = neighbors
-    //                 .into_iter()
-    //                 .map(|(i_other, j_other)| &z3_grid[i_other][j_other])
-    //                 .collect();
-    //             solver.assert(two_adjacent(n, &ns))
-    //         }
-    //     }
-    // }
-
-    // println!("Solving ...");
-
-    // // println!("constraints: {:?}", solver.get_assertions());
-
-    // let solution: Vec<Vec<Val>> =
-    //     z3_util::z3_get_solution(solver, &z3_grid, |solution| {
-    //         solution
-    //             .into_iter()
-    //             .map(|v| {
-    //                 v.into_iter()
-    //                     .map(|x| Int::as_i64(&x).expect("non-ground solution"))
-    //                     .collect()
-    //             })
-    //             .collect()
-    //     })
-    //     .expect("no solution found");
-
-    // // println!("{:?}", solution);
-
-    // println!("Converting back to grid ...");
-
-    // for (i, row) in solution.iter().enumerate() {
-    //     for (j, &n) in row.iter().enumerate() {
-    //         if n == -2 {
-    //             debug_assert!(grid.0[i][j].is_barrier());
-    //             continue;
-    //         }
-
-    //         let up =
-    //             i > 0 && adjacent_mod_plain(n, solution[i - 1][j], loop_size);
-    //         let down = (i < grid.rows() - 1)
-    //             && adjacent_mod_plain(n, solution[i + 1][j], loop_size);
-    //         let left =
-    //             j > 0 && adjacent_mod_plain(n, solution[i][j - 1], loop_size);
-    //         let right = (j < grid.cols() - 1)
-    //             && adjacent_mod_plain(n, solution[i][j + 1], loop_size);
-
-    //         debug_assert_eq!(
-    //             [up, down, left, right].iter().filter(|&&b| b).count(),
-    //             2
-    //         );
-    //         let c = Cell::new(up, down, left, right);
-    //         let c = MaybeCell::Fixed(c);
-    //         grid.0[i][j] = c;
-    //     }
-    // }
-
-    // println!("{}", grid);
-
-    // grid.cost()
-}
-
-/*
     Entrypoint
 */
 
@@ -531,20 +435,21 @@ pub fn main() {
     let mut grid = Grid(grid);
 
     println!("Part 1 answer: {}", solve_part1(&mut grid));
-    println!("Part 2 answer: {}", solve_part2(&mut grid));
+    println!(
+        "Part 2: commented out Z3 solution as very slow (~29 hrs). Uncomment in src/days/day9.rs to run"
+    );
 
-    // Preserved Z3 solution
-    // (>= 24 hours)
+    // Uncomment to run Z3 solution
     // println!("Part 2 answer: {}", solve_part2_z3(&mut grid));
 }
 
 /*
-    =======================================
-
-    Z3 solution for part 2 preserved below
+    Part 2 Z3 solution
 
     This operates in a single query.
-    It did not seem to terminate within around 24 hours.
+    It did terminates in around 29 hours.
+
+    cargo run --release -- -d 9  64255.36s user 16195.15s system 77% cpu 28:40:20.29 total
 */
 
 use crate::z3_util;
