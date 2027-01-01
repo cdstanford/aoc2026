@@ -2,7 +2,7 @@
 //! Day 9:
 //! Closed loop / circuitboard
 //!
-//! Z3: Solution attempted, currently slow
+//! Z3: Failed solution (preserved below)
 //!
 
 /*
@@ -18,12 +18,7 @@
     the local constraints only.
 */
 
-use crate::{util, z3_util};
-
-use z3::{
-    Solver,
-    ast::{Bool, Int},
-};
+use crate::util;
 
 use core::fmt;
 use std::{collections::HashSet, fmt::Display, iter::Sum};
@@ -432,6 +427,133 @@ pub fn solve_part1(grid: &mut Grid) -> usize {
     Part 2 solution
 */
 
+pub fn solve_part2(_grid: &mut Grid) -> usize {
+    todo!()
+
+    // let z3_grid: Vec<Vec<_>> = (0..grid.rows())
+    //     .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
+    //     .collect();
+
+    // let solver = Solver::new();
+
+    // let loop_size = grid.count_non_barriers() as Count;
+
+    // println!("Asserting constraints ...");
+    // for i in 0..grid.rows() {
+    //     for j in 0..grid.cols() {
+    //         let n = &z3_grid[i][j];
+    //         if grid.is_barrier(i, j) {
+    //             solver.assert(n.eq(-2));
+    //         } else if i == 0 && j == 0 {
+    //             // hard code the top-left and 1-down from it as (0, L)
+    //             // where L is the loop size, so we don't worry about mod arithmetic
+    //             solver.assert(n.eq(0));
+    //         } else if i == 1 && j == 0 {
+    //             solver.assert(n.eq(loop_size - 1))
+    //         } else {
+    //             solver.assert(in_range(n, loop_size));
+    //             if let Some(((i1, j1), (i2, j2))) = grid.two_neighbors(i, j) {
+    //                 let n1 = &z3_grid[i1][j1];
+    //                 let n2 = &z3_grid[i2][j2];
+    //                 solver.assert(two_adjacent(n, &[n1, n2]));
+    //             }
+    //             let neighbors = grid.neighbors(i, j);
+    //             let ns: Vec<&Int> = neighbors
+    //                 .into_iter()
+    //                 .map(|(i_other, j_other)| &z3_grid[i_other][j_other])
+    //                 .collect();
+    //             solver.assert(two_adjacent(n, &ns))
+    //         }
+    //     }
+    // }
+
+    // println!("Solving ...");
+
+    // // println!("constraints: {:?}", solver.get_assertions());
+
+    // let solution: Vec<Vec<Val>> =
+    //     z3_util::z3_get_solution(solver, &z3_grid, |solution| {
+    //         solution
+    //             .into_iter()
+    //             .map(|v| {
+    //                 v.into_iter()
+    //                     .map(|x| Int::as_i64(&x).expect("non-ground solution"))
+    //                     .collect()
+    //             })
+    //             .collect()
+    //     })
+    //     .expect("no solution found");
+
+    // // println!("{:?}", solution);
+
+    // println!("Converting back to grid ...");
+
+    // for (i, row) in solution.iter().enumerate() {
+    //     for (j, &n) in row.iter().enumerate() {
+    //         if n == -2 {
+    //             debug_assert!(grid.0[i][j].is_barrier());
+    //             continue;
+    //         }
+
+    //         let up =
+    //             i > 0 && adjacent_mod_plain(n, solution[i - 1][j], loop_size);
+    //         let down = (i < grid.rows() - 1)
+    //             && adjacent_mod_plain(n, solution[i + 1][j], loop_size);
+    //         let left =
+    //             j > 0 && adjacent_mod_plain(n, solution[i][j - 1], loop_size);
+    //         let right = (j < grid.cols() - 1)
+    //             && adjacent_mod_plain(n, solution[i][j + 1], loop_size);
+
+    //         debug_assert_eq!(
+    //             [up, down, left, right].iter().filter(|&&b| b).count(),
+    //             2
+    //         );
+    //         let c = Cell::new(up, down, left, right);
+    //         let c = MaybeCell::Fixed(c);
+    //         grid.0[i][j] = c;
+    //     }
+    // }
+
+    // println!("{}", grid);
+
+    // grid.cost()
+}
+
+/*
+    Entrypoint
+*/
+
+pub fn main() {
+    let mut grid = Vec::new();
+    for line in util::get_input_lines_chars_parsed("input/day9.txt") {
+        grid.push(line);
+    }
+    let mut grid = Grid(grid);
+
+    println!("Part 1 answer: {}", solve_part1(&mut grid));
+    println!("Part 2 answer: {}", solve_part2(&mut grid));
+
+    // Preserved Z3 solution
+    // (>= 24 hours)
+    // println!("Part 2 answer: {}", solve_part2_z3(&mut grid));
+}
+
+/*
+    =======================================
+
+    Z3 solution for part 2 preserved below
+
+    This operates in a single query.
+    It did not seem to terminate within around 24 hours.
+*/
+
+use crate::z3_util;
+
+use z3::{
+    Solver,
+    ast::{Bool, Int},
+};
+
 type Count = u64;
 type Val = i64;
 
@@ -480,7 +602,7 @@ fn adjacent_mod_plain(n1: Val, n2: Val, modulo: Count) -> bool {
     n1 == (n2 + 1) % modulo || n2 == (n1 + 1) % modulo
 }
 
-pub fn solve_part2(grid: &mut Grid) -> usize {
+pub fn solve_part2_z3(grid: &mut Grid) -> usize {
     let z3_grid: Vec<Vec<_>> = (0..grid.rows())
         .map(|i| (0..grid.cols()).map(|j| z3_var(i, j)).collect())
         .collect();
@@ -568,19 +690,4 @@ pub fn solve_part2(grid: &mut Grid) -> usize {
     println!("{}", grid);
 
     grid.cost()
-}
-
-/*
-    Entrypoint
-*/
-
-pub fn main() {
-    let mut grid = Vec::new();
-    for line in util::get_input_lines_chars_parsed("input/day9.txt") {
-        grid.push(line);
-    }
-    let mut grid = Grid(grid);
-
-    println!("Part 1 answer: {}", solve_part1(&mut grid));
-    println!("Part 2 answer: {}", solve_part2(&mut grid));
 }
